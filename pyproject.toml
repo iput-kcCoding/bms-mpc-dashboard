@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bms-mpc-dashboard"
+version = "0.1.0"
+description = "Live dashboard for battery management and model predictive control"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "casadi>=3.7",
+    "dash>=4.0",
+    "numpy>=1.26",
+    "pandas>=2.0",
+    "plotly>=6.0",
+    "scipy>=1.11",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.8"]
+identification = ["pybamm>=25.1"]
+
+[project.scripts]
+bms-mpc-dashboard = "bms_mpc_dashboard.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+bms_mpc_dashboard = ["data/*.csv", "app/assets/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+src = ["src"]
+
+[tool.ruff.lint]
+allowed-confusables = ["–", "σ", "×"]
+select = ["E", "F", "I", "UP", "B", "NPY", "RUF", "W"]

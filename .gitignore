@@ -1,0 +1,21 @@
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# LaTeX build files
+*.aux
+*.fdb_latexmk
+*.fls
+*.idx
+*.ilg
+*.ind
+*.lof
+*.log
+*.out
+*.toc
+*.synctex.gz
+
+# Simulated logs, recreated by docs/manual/tools/make_figures.py
+docs/manual/tools/data/
