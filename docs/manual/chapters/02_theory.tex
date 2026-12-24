@@ -1,0 +1,299 @@
+\chapter{How it works}
+\label{ch:theory}
+
+This chapter explains the methods inside the application. It is not required for normal
+operation.
+
+\section{Conventions and pack}
+\label{sec:conventions}
+
+\begin{itemize}
+  \item Current $I$ and power $P$ are \textbf{positive on discharge}, as in PyBaMM
+    \cite{pybamm}.
+  \item Calculations use SI units. Temperatures are in kelvin inside the program and in
+    degrees Celsius on the screen and in log files.
+  \item A \emph{cell group} is a set of parallel cells. All cells of a group have the same
+    voltage.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \tikzset{cell/.style={draw=AppBlue,fill=AppBlue!12,minimum width=5mm,minimum height=9mm,
+    rounded corners=1pt}}
+  \foreach \g/\x/\n in {1/0/1,2/3.6/2,3/8.6/14}{
+    \foreach \k in {0,0.62,1.24} \node[cell] at (\x+\k,0) {};
+    \node[font=\footnotesize] at (\x+1.86,0) {\ldots};
+    \draw[line width=1pt] (\x-0.45,0.75) -- (\x+2.2,0.75);
+    \draw[line width=1pt] (\x-0.45,-0.75) -- (\x+2.2,-0.75);
+    \foreach \k in {0,0.62,1.24} {\draw (\x+\k,0.45) -- (\x+\k,0.75);
+      \draw (\x+\k,-0.45) -- (\x+\k,-0.75);}
+    \node[lab] at (\x+0.9,-1.15) {group \n};
+  }
+  \draw[line width=1pt] (2.2,-0.75) -- (2.7,-0.75) -- (2.7,0.75) -- (3.15,0.75);
+  \draw[line width=1pt] (5.8,-0.75) -- (6.6,-0.75);
+  \draw[line width=1pt,dotted] (6.6,-0.75) -- (7.0,-0.75) -- (7.0,0.75) -- (7.6,0.75);
+  \draw[line width=1pt] (7.6,0.75) -- (8.15,0.75);
+  \node[lab,right] at (7.0,0) {groups\\3 to 13};
+  \draw[line width=1pt] (-0.45,0.75) -- (-1.1,0.75) node[left] {$\boldsymbol{+}$};
+  \draw[line width=1pt] (10.8,-0.75) -- (11.4,-0.75) node[right] {$\boldsymbol{-}$};
+  \draw[decorate,decoration={brace,amplitude=4pt},draw=AppGrey] (-0.25,0.95) -- (2.05,0.95)
+    node[midway,above=5pt,lab] {20 cells in parallel};
+\end{tikzpicture}
+\caption[{Default pack}]{Default pack: 14 groups in series, each with 20 LG M50 cells in parallel (14s20p).}
+\label{fig:pack}
+\end{figure}
+
+The default pack stores about 103\,A\,h, or 5.4\,kWh at open-circuit voltage. A 1C rate
+corresponds to 103\,A or 5.4\,kW.
+
+\section{Control loop}
+\label{sec:loop}
+
+The control loop repeats every $T_s=10$\,s of battery time.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=9mm and 10mm]
+  \node[warm,minimum width=34mm] (m) {Measure\\\footnotesize $V$, $I$, $T$ every 1 s};
+  \node[accent,right=of m,minimum width=34mm] (e) {Estimate (EKF)\\\footnotesize SOC, resistance};
+  \node[accent,right=of e,minimum width=34mm] (l) {Peak limits\\\footnotesize largest safe current};
+  \node[accent,below=of l,minimum width=34mm] (c) {Solve the MPC\\\footnotesize plan for 5 min};
+  \node[decision] at (e |- c) (d) {Solver\\successful?};
+  \node[warm,minimum width=34mm] at (m |- c) (a) {Apply first current\\\footnotesize for 10 s};
+  \node[block,below=7mm of d] (f) {Fallback: request clipped\\to the peak limits};
+  \draw[flow] (m) -- (e); \draw[flow] (e) -- (l); \draw[flow] (l) -- (c);
+  \draw[flow] (c) -- (d); \draw[flow] (d) -- node[lab,above]{yes} (a);
+  \draw[flow] (d) -- node[lab,right]{no} (f); \draw[flow] (f) -| (a);
+  \draw[flow] (a) -- (m);
+\end{tikzpicture}
+\caption{One pass through the control loop.}
+\label{fig:loop}
+\end{figure}
+
+\section{Cell model}
+\label{sec:model}
+
+Every cell group is described by an equivalent circuit with two RC pairs (2RC Thevenin
+model) and one temperature.
+
+\begin{figure}[H]
+\centering
+\begin{circuitikz}[scale=0.95,transform shape]
+  \draw (0,0) to[battery1,invert,l=$U(z)$] (0,2.6)
+    to[R,l=$R_0$] (3,2.6) -- (3.4,2.6);
+  \draw (3.4,2.6) -- (3.4,3.2) to[R,l=$R_1$] (6,3.2) -- (6,2.6);
+  \draw (3.4,2.6) -- (3.4,2.0) to[C,l_=$C_1$] (6,2.0) -- (6,2.6);
+  \draw (6,2.6) -- (6.8,2.6);
+  \draw (6.8,2.6) -- (6.8,3.2) to[R,l=$R_2$] (9.4,3.2) -- (9.4,2.6);
+  \draw (6.8,2.6) -- (6.8,2.0) to[C,l_=$C_2$] (9.4,2.0) -- (9.4,2.6);
+  \draw (9.4,2.6) to[short,i=$I$] (11.4,2.6) node[ocirc]{};
+  \draw (0,0) -- (11.4,0) node[ocirc]{};
+  \draw[<->,AppGrey] (11.4,0.25) -- node[right]{$V$} (11.4,2.35);
+  \node[lab] at (1.6,3.45) {immediate drop};
+  \node[lab] at (4.7,4.15) {fast relaxation, $v_1$};
+  \node[lab] at (8.1,4.15) {slow relaxation, $v_2$};
+\end{circuitikz}
+\caption{Equivalent circuit of a cell.}
+\label{fig:circuit}
+\end{figure}
+
+With the SOC $z$, the RC voltages $v_1$ and $v_2$ and the cell temperature $T$, the model
+equations are
+\begin{align}
+  \frac{\mathrm{d}z}{\mathrm{d}t} &= -\frac{I}{Q}, &
+  \frac{\mathrm{d}v_j}{\mathrm{d}t} &= \frac{I}{C_j}-\frac{v_j}{R_j C_j},\quad j=1,2,
+  \label{eq:states}\\
+  V &= U(z)-R_0 I-v_1-v_2, &
+  m c_p\frac{\mathrm{d}T}{\mathrm{d}t} &= R_0 I^2+\frac{v_1^2}{R_1}+\frac{v_2^2}{R_2}
+    -h_A\,(T-T_\mathrm{amb}).
+  \label{eq:output}
+\end{align}
+All resistances depend on SOC and temperature:
+\begin{equation}
+  R_i(z,T)=s_R\,R_i^\mathrm{table}(z)\,
+  \exp\!\left[\frac{E_a}{R_g}\left(\frac1T-\frac{1}{T_\mathrm{ref}}\right)\right],
+  \qquad i=0,1,2.
+  \label{eq:resistance}
+\end{equation}
+The factor $s_R$ is 1 for a cell that matches the parameter table. The chart \key{Cell
+resistance} shows its estimate in percent.
+
+\begin{figure}[H]
+\centering
+\includegraphics{figures/parameters.pdf}
+\caption[{Parameter tables of the default cell, identified from the PyBaMM parameter set \code{Chen2020}}]{Parameter tables of the default cell, identified from the PyBaMM parameter set
+\code{Chen2020} \cite{chen2020}.}
+\label{fig:parameters}
+\end{figure}
+
+\begin{manualtable}{P{0.36\textwidth}P{0.24\textwidth}L}{Scalar parameters of the default cell and pack.}{tab:parameters}
+\thead Parameter & \sffamily Value & \sffamily Origin \\ \midrule
+Capacity $Q$ & 5.1532\,A\,h per cell & PyBaMM \code{Chen2020} \\
+Voltage limits & 2.5 and 4.2\,V & Datasheet \cite{datasheet} \\
+Maximum charge current & 3.395\,A per cell & Datasheet, 25 to 45\,°C \\
+Maximum discharge current & 7.275\,A per cell & Datasheet, 25 to 55\,°C \\
+Mass $m$ & 0.068\,kg & Published cell data \cite{batterydesign} \\
+Heat capacity $c_p$ & 900\,J\,kg$^{-1}$\,K$^{-1}$ & \textbf{Assumption} \\
+Cooling conductance $h_A$ & 0.06\,W\,K$^{-1}$ & \textbf{Assumption} \\
+Activation energy $E_a$ & 20\,kJ\,mol$^{-1}$ & \textbf{Assumption} \\
+Balancing current & 0.5\,A per group & \textbf{Assumption} \\
+\end{manualtable}
+
+\section{State estimation}
+\label{sec:ekf}
+
+The SOC cannot be measured directly. An extended Kalman filter \cite{plett} estimates it
+for each cell group by combining two sources of information.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=8mm and 13mm]
+  \node[accent,minimum width=36mm] (p) {Predict\\\footnotesize count charge with the model};
+  \node[accent,right=of p,minimum width=36mm] (c) {Compare\\\footnotesize measured and expected $V$, $T$};
+  \node[accent,right=of c,minimum width=36mm] (u) {Correct\\\footnotesize shift SOC and resistance};
+  \node[lab,above=5mm of p] (i) {current $I$};
+  \node[lab,above=5mm of c] (v) {voltage $V$, temperature $T$};
+  \node[lab,above=5mm of u] (o) {estimate $\pm2\sigma$};
+  \draw[flow] (i) -- (p); \draw[flow] (v) -- (c); \draw[flow] (u) -- (o);
+  \draw[flow] (p) -- (c); \draw[flow] (c) -- (u);
+  \draw[flow] (u.south) -- ++(0,-5mm) -| node[lab,pos=0.25,below]{repeat every second} (p.south);
+\end{tikzpicture}
+\caption{Principle of the extended Kalman filter.}
+\label{fig:ekf}
+\end{figure}
+
+The filter state is $x=[z,\,v_1,\,v_2,\,T,\,s_R]^\top$. With the discretised model $f$, the
+output $y=[V,\,T]^\top=h(x,I)$ and the Jacobians $F$ and $H$, one update is
+\begin{align}
+  x^- &= f(x,I), & P^- &= F P F^\top+Q_w, \\
+  K &= P^-H^\top\left(HP^-H^\top+R_v\right)^{-1}, & x &= x^-+K\left(y-h(x^-,I)\right), \\
+  &&P &= (\mathbf{I}-KH)P^-(\mathbf{I}-KH)^\top+KR_vK^\top.
+\end{align}
+CasADi \cite{casadi} derives $F$ and $H$ automatically from the model. The matrix $R_v$ uses
+standard deviations of 5\,mV and 0.2\,K, which are larger than the sensor noise to allow for
+model errors.
+
+\begin{figure}[H]
+\centering
+\includegraphics{figures/ekf_convergence.pdf}
+\caption[{First 15 minutes of the fishing boat scenario}]{First 15 minutes of the fishing boat scenario. The estimate starts 8 percentage
+points too low. At the first stored sample, after 10~s, most of this error has already been
+corrected; the remainder disappears within about ten minutes.}
+\label{fig:convergence}
+\end{figure}
+
+\begin{note}
+The band $\pm2\sigma$ follows from the assumed noise. It is not a guarantee:
+Figure~\ref{fig:convergence} shows that the true SOC can lie outside the band for several
+minutes.
+\end{note}
+
+\section{Peak-current limits}
+\label{sec:limits}
+
+The program determines the largest constant current that every cell can sustain for 10~s
+without violating a voltage, SOC, temperature or datasheet limit. It simulates the cell
+model for a trial current and halves the search interval until the limit is found
+(bisection). The \textbf{weakest cell determines the limit} of the complete pack.
+
+These limits serve two purposes: they inform the operator, and they protect the pack if the
+MPC fails.
+
+\section{Model predictive control}
+\label{sec:mpc}
+
+\subsection{Principle}
+
+An MPC works like a careful driver: it looks ahead, plans a complete manoeuvre, carries out
+only the first part and then plans again.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=9mm,y=9mm]
+  \draw[flow] (-0.2,0) -- (13.4,0) node[below left,lab] {time};
+  \draw[flow] (0,-0.2) -- (0,4.4) node[right,lab] {temperature};
+  \draw[dashed,AppGrey,line width=0.8pt] (0,3.4) -- (13,3.4) node[above left,lab] {limit};
+  \fill[AppBlue!7] (5,0) rectangle (12,3.95);
+  \draw[AppBlue,line width=1.4pt] (0,0.9) .. controls (2,1.0) and (3.4,1.7) .. (5,2.3);
+  \draw[AppBlue,line width=1.4pt,dotted] (5,2.3) .. controls (7,3.05) and (8.5,3.3) .. (12,3.33);
+  \draw[AppOrange,line width=1.2pt,dashed] (5,2.3) .. controls (7,3.05) and (8,3.6) .. (9.3,4.2)
+    node[right,lab] {without control action};
+  \draw[line width=0.8pt] (5,0) -- (5,3.95);
+  \node[lab,left] at (5,-0.3) {now};
+  \node[lab] at (2.0,2.2) {past\\(measured)};
+  \node[lab] at (9.6,2.3) {plan for $N$ steps};
+  \draw[<->,AppGrey] (5,0.45) -- node[lab,above] {horizon $N T_s$ = 5 min} (12,0.45);
+  \fill[AppOrange!45] (5,0) rectangle (5.45,0.28);
+  \draw[->,AppGrey] (6.3,-0.75) node[right,lab] {only this first step is applied} -- (5.3,-0.08);
+\end{tikzpicture}
+\caption{Principle of model predictive control, illustrated for the cell temperature
+(sketch, not simulation data).}
+\label{fig:mpc}
+\end{figure}
+
+\subsection{Optimal control problem}
+
+The MPC represents the pack by two extreme cells: the cell that would reach the lower
+voltage limit first and the cell that would reach the upper limit first. For the planned
+currents $I_k$ and predicted pack powers $P_k$, it solves
+\begin{align}
+  \min_{I_0,\dots,I_{N-1}}\quad &
+  \sum_{k=0}^{N-1}\left[\left(\frac{P_k-P_k^\mathrm{req}}{P_{1\mathrm{C}}}\right)^2
+  +0.1\left(\frac{I_k-I_{k-1}}{I_{1\mathrm{C}}}\right)^2
+  +100\sum_{i}\left(s_{i,k}+s_{i,k}^2\right)\right] \label{eq:cost}\\
+  \text{subject to}\quad & \text{cell model (\ref{eq:states})--(\ref{eq:resistance}) for both cells,}\nonumber\\
+  & -I_\mathrm{ch}\le I_k\le I_\mathrm{dis},\nonumber\\
+  & \text{voltage, SOC and temperature limits, softened by } s_{i,k}\ge0. \nonumber
+\end{align}
+
+The three terms express the objectives in plain words: \emph{deliver the requested power},
+\emph{change the current smoothly} and \emph{respect the limits}. One unit of slack $s$
+corresponds to 10\,mV, 1\% SOC or 1\,K. Soft limits guarantee that a solution exists even if
+a limit is already exceeded, for example after a sudden fault.
+
+\begin{manualtable}{P{0.36\textwidth}L}{Default settings of the MPC.}{tab:mpc}
+\thead Setting & \sffamily Value \\ \midrule
+Sample time and horizon & $T_s=10$\,s, $N=30$ (5 min) \\
+Cell voltage & 2.51 to 4.19\,V, including a back-off of 10\,mV \\
+SOC & 10 to 90\% \\
+Cell temperature & 45\,°C \\
+Discretisation & Multiple shooting. RC pairs solved exactly, table values constant during a step \\
+Solver & IPOPT \cite{ipopt} through CasADi, exact Hessian, warm start \\
+\end{manualtable}
+
+\begin{note}
+The MPC knows the requested power in advance (preview). In practice, the request must come
+from a schedule or a forecast.
+\end{note}
+
+\section{Protection}
+\label{sec:protection}
+
+Independently of the MPC, each measurement is compared with trip levels. If one level is
+exceeded, the contactor opens and the current remains zero until \key{Restart} is selected.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=17mm,y=9mm]
+  \fill[AppAqua!25] (0.55,0) rectangle (5.45,0.7);
+  \fill[AppOrange!30] (-0.5,0) rectangle (0.55,0.7) (5.45,0) rectangle (6.5,0.7);
+  \fill[AppOrange!75] (-1.3,0) rectangle (-0.5,0.7) (6.5,0) rectangle (7.3,0.7);
+  \node at (3,0.35) {range used by the MPC};
+  \node at (-0.9,0.35) {trip}; \node at (6.9,0.35) {trip};
+  \foreach \x/\t in {-0.5/2.40,0.55/2.51,5.45/4.19,6.5/4.25}
+    \draw (\x,-0.12) -- (\x,0.82) node[above,font=\sffamily\footnotesize]{\t\,V};
+\end{tikzpicture}
+\caption{Cell voltage ranges (not to scale).}
+\label{fig:protection}
+\end{figure}
+
+\begin{manualtable}{P{0.36\textwidth}L}{Trip levels.}{tab:trip}
+\thead Quantity & \sffamily Trip level \\ \midrule
+Cell over-voltage & above 4.25\,V \\
+Cell under-voltage & below 2.40\,V \\
+Cell over-temperature & above 55\,°C \\
+\end{manualtable}
+
+There is no separate over-current trip. The current is limited by the MPC and, in the
+fallback, by the peak limits.

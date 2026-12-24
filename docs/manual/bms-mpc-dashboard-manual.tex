@@ -1,0 +1,50 @@
+% Manual of bms-mpc-dashboard. Compile with: latexmk -pdf bms-mpc-dashboard-manual.tex
+\documentclass[10pt,twoside,openany]{report}
+\newcommand{\manualtitle}{BMS and MPC Dashboard Manual}
+\newcommand{\manualrelease}{0.1.0}
+\newcommand{\manualauthor}{Iput}
+\newcommand{\manualdate}{December 23, 2026}
+\input{preamble}
+
+\begin{document}
+\pagenumbering{roman}
+\begin{titlepage}
+  \sffamily\raggedleft
+  \rule{\textwidth}{1pt}\par\vspace{1.2cm}
+  {\Huge\bfseries \manualtitle\par}\vspace{0.4cm}
+  {\LARGE\bfseries\itshape Release \manualrelease\par}
+  \vspace{2.2cm}
+  \begin{center}
+    \screenshot[0.86\textwidth]{fault_temperature.png}
+  \end{center}
+  \vspace{2.2cm}
+  {\LARGE\bfseries \manualauthor\par}
+  \vfill
+  {\large\bfseries \manualdate\par}
+\end{titlepage}
+\pagestyle{plain}
+{\setlength{\parskip}{0pt}\tableofcontents
+\clearpage
+\listoffigures}
+\clearpage
+\pagestyle{fancy}
+\pagenumbering{arabic}
+
+\input{chapters/01_user_guide}
+\input{chapters/02_theory}
+\input{chapters/03_customisation}
+\input{chapters/04_validation}
+\chapter{API documentation}
+\label{ch:api}
+This chapter lists the public classes and functions. It is generated from the docstrings
+of release \manualrelease{} by \code{tools/make\_api.py}. Units follow the convention of
+Section~\ref{sec:conventions}: current and power are positive on discharge.
+\input{chapters/05_api_generated}
+\appendix
+\input{chapters/06_appendix}
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{Index}
+\printindex
+\end{document}

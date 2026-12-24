@@ -1,0 +1,73 @@
+\chapter{Glossary}
+\label{ch:glossary}
+
+\begin{longtable}{P{0.2\textwidth}P{0.74\textwidth}}
+\toprule \thead Term & \sffamily Meaning \\ \midrule \addlinespace \endhead
+\addlinespace \bottomrule \endfoot
+2RC model & Equivalent circuit with one resistor and two resistor--capacitor pairs \\ \addlinespace
+Advisory mode & The MPC proposes a current but does not control the pack \\ \addlinespace
+Balancing & Discharging the fuller cells through resistors to equalise the pack \\ \addlinespace
+BESS & Battery energy storage system \\ \addlinespace
+BMS & Battery management system \\ \addlinespace
+C-rate & Current relative to capacity. 1C empties a full cell in one hour \\ \addlinespace
+Contactor & Switch that disconnects the pack \\ \addlinespace
+DFN & Doyle--Fuller--Newman model, a detailed electrochemical cell model \\ \addlinespace
+EKF & Extended Kalman filter, an estimator for quantities that cannot be measured directly \\ \addlinespace
+Horizon & Time span that the MPC plans in advance \\ \addlinespace
+MPC & Model predictive control \\ \addlinespace
+OCV & Open-circuit voltage, the voltage of a cell at rest \\ \addlinespace
+p99 & 99th percentile: 99\% of all values are smaller \\ \addlinespace
+RMSE & Root-mean-square error \\ \addlinespace
+Slack & Amount by which the MPC plan exceeds a soft limit \\ \addlinespace
+SOC & State of charge, from 0\% (empty) to 100\% (full) \\ \addlinespace
+14s20p & 14 cell groups in series, each with 20 cells in parallel \\
+\end{longtable}
+
+\chapter{Building this manual}
+
+The manual requires a TeX distribution. On Ubuntu:
+
+\begin{lstlisting}[style=sh]
+sudo apt install latexmk texlive-latex-extra texlive-pictures \
+    texlive-science texlive-fonts-extra tex-gyre
+latexmk -pdf bms-mpc-dashboard-manual.tex
+\end{lstlisting}
+
+In TeXstudio, open \code{bms-mpc-dashboard-manual.tex} and select \key{Build \& View}. Run
+\key{Tools $\rightarrow$ Index} once and build again to update the index.
+
+\begin{manualtable}{P{0.34\textwidth}L}{Files of the manual.}{tab:files}
+\thead File or folder & \sffamily Content \\ \midrule
+\code{bms-mpc-dashboard-manual.tex} & Main file with title, release, author and date \\
+\code{preamble.tex} & Page style, tables, code and diagram styles \\
+\code{chapters} & Text of the chapters \\
+\code{figures}, \code{screenshots} & Charts (PDF) and images of the dashboard (PNG) \\
+\code{examples} & Python examples of Chapter~\ref{ch:custom} \\
+\code{tools} & Scripts that create charts, screenshots and the API chapter \\
+\end{manualtable}
+
+\begin{thebibliography}{9}
+\addcontentsline{toc}{chapter}{Bibliography}
+\bibitem{pybamm} V.~Sulzer, S.~G. Marquis, R.~Timms, M.~Robinson, and S.~J. Chapman,
+  ``Python Battery Mathematical Modelling (PyBaMM),'' \emph{Journal of Open Research
+  Software}, vol.~9, no.~1, p.~14, 2021. \url{https://doi.org/10.5334/jors.309}
+\bibitem{chen2020} C.-H. Chen, F.~Brosa Planella, K.~O'Regan, D.~Gastol, W.~D. Widanage, and
+  E.~Kendrick, ``Development of experimental techniques for parameterization of multi-scale
+  lithium-ion battery models,'' \emph{Journal of The Electrochemical Society}, vol.~167,
+  no.~8, 080534, 2020. \url{https://doi.org/10.1149/1945-7111/ab9050}
+\bibitem{datasheet} LG Chem, INR21700 M50T cell, datasheet (distributor copy).
+  \url{https://aws.robu.in/wp-content/uploads/2021/11/DATASHEET-LGM50T.pdf}
+\bibitem{batterydesign} Battery Design, ``LG 21700 M50.''
+  \url{https://www.batterydesign.net/lg-21700-m50/}
+\bibitem{plett} G.~L. Plett, ``Extended Kalman filtering for battery management systems of
+  LiPB-based HEV battery packs: Part 3,'' \emph{Journal of Power Sources}, vol.~134, no.~2,
+  pp.~277--292, 2004. \url{https://doi.org/10.1016/j.jpowsour.2004.02.033}
+\bibitem{casadi} J.~A.~E. Andersson, J.~Gillis, G.~Horn, J.~B. Rawlings, and M.~Diehl,
+  ``CasADi: a software framework for nonlinear optimization and optimal control,''
+  \emph{Mathematical Programming Computation}, vol.~11, no.~1, pp.~1--36, 2019.
+  \url{https://doi.org/10.1007/s12532-018-0139-4}
+\bibitem{ipopt} A.~W\"achter and L.~T. Biegler, ``On the implementation of an interior-point
+  filter line-search algorithm for large-scale nonlinear programming,'' \emph{Mathematical
+  Programming}, vol.~106, no.~1, pp.~25--57, 2006.
+  \url{https://doi.org/10.1007/s10107-004-0559-y}
+\end{thebibliography}

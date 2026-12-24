@@ -1,0 +1,594 @@
+\chapter{User guide}
+\label{ch:guide}
+
+\section{Introduction}
+
+The \emph{BMS and MPC dashboard} is a web application, written in Python, that shows and
+controls a lithium-ion battery pack. It combines three functions in one page:
+
+\begin{itemize}
+  \item \textbf{Monitoring.} Voltage, current, temperature and cell balancing, as in a
+    conventional battery management system (BMS).
+  \item \textbf{Estimation.} An extended Kalman filter (EKF) estimates the state of charge
+    (SOC) and the resistance of every cell group.
+  \item \textbf{Control.} A model predictive controller (MPC) selects the pack current and
+    displays the behaviour that it expects during the next five minutes.
+\end{itemize}
+
+The application runs on a \textbf{simulated pack} by default. Consequently, no hardware is
+required to learn how it works. A recorded measurement can be replayed as well.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=11mm and 15mm]
+  \node[block,minimum width=26mm] (user) {Web browser\\\footnotesize charts and controls};
+  \node[accent,right=19mm of user,minimum width=26mm] (dash) {Dashboard\\\footnotesize Dash web server};
+  \node[accent,right=of dash,minimum width=30mm] (loop) {Control loop\\\footnotesize EKF, limits, MPC};
+  \node[warm,right=18mm of loop,minimum width=24mm] (pack) {Battery pack\\\footnotesize simulated or log};
+  \draw[flow] ([yshift=2mm]user.east) -- node[lab,above,pos=0.3]{settings} ([yshift=2mm]dash.west);
+  \draw[flow] ([yshift=-2mm]dash.west) -- node[lab,below,pos=0.7]{charts} ([yshift=-2mm]user.east);
+  \draw[flow] ([yshift=2mm]dash.east) -- node[lab,above]{limits} ([yshift=2mm]loop.west);
+  \draw[flow] ([yshift=-2mm]loop.west) -- node[lab,below]{results} ([yshift=-2mm]dash.east);
+  \draw[flow] ([yshift=2mm]loop.east) -- node[lab,above,pos=0.68]{current} ([yshift=2mm]pack.west);
+  \draw[flow] ([yshift=-2mm]pack.west) -- node[lab,below,pos=0.32]{sensors} ([yshift=-2mm]loop.east);
+  \begin{scope}[on background layer]
+    \node[frame,fit=(dash)(loop),inner sep=5.5mm] (box) {};
+  \end{scope}
+  \node[lab,below=0mm of box] {One Python program on your computer};
+\end{tikzpicture}
+\caption[{Parts of the application}]{Parts of the application. The browser only displays results; all calculations run
+in the Python program.}
+\label{fig:overview}
+\end{figure}
+
+\begin{warningbox}
+This software is a research tool. It has not been tested on hardware and it is
+\textbf{not a safety function}. A real pack always requires an independent, certified
+protection circuit.
+\end{warningbox}
+
+\subsection{How to read this manual}
+
+\begin{manualtable}{P{0.36\textwidth}L}{Recommended reading.}{tab:reading}
+\thead If you want to \ldots & \sffamily Read \\ \midrule
+Install and start the application & Sections~\ref{sec:installation} and~\ref{sec:start} \\
+Understand every element on the screen & Section~\ref{sec:tour} \\
+Learn by example & Section~\ref{sec:tutorials} \\
+Analyse your own measurements & Section~\ref{sec:replay} \\
+Understand the equations & Chapter~\ref{ch:theory} \\
+Use another cell, pack or load & Chapter~\ref{ch:custom} \\
+Judge how reliable the results are & Chapter~\ref{ch:validation} \\
+Program with the package & Chapter~\ref{ch:api} \\
+\end{manualtable}
+
+\section{Installation}
+\label{sec:installation}
+
+\subsection{Prerequisites}
+
+\begin{itemize}
+  \item A computer with a modern web browser.
+  \item Miniconda or Anaconda (recommended), or Python 3.10 or later.
+  \item An internet connection during the installation. The application itself works
+    offline.
+\end{itemize}
+
+\begin{note}
+Release \manualrelease{} was tested on Ubuntu 24.04 with Python 3.13. The conda
+environment uses Python 3.12. Ubuntu 22.04 and Windows have not been tested.
+\end{note}
+
+\subsection{Install with conda}
+
+\begin{enumerate}
+  \item Extract \code{bms-mpc-dashboard.zip}.
+  \item Open a terminal in the extracted folder, which contains \code{environment.yml}.
+  \item Create and activate the environment:
+\end{enumerate}
+\begin{lstlisting}[style=sh]
+conda env create -f environment.yml
+conda activate bms-mpc-dashboard
+\end{lstlisting}
+
+\subsection{Install with pip}
+
+\begin{lstlisting}[style=sh]
+python3 -m venv .venv
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -e .
+\end{lstlisting}
+
+\subsection{Verify the installation}
+
+\begin{lstlisting}[style=sh]
+bms-mpc-dashboard --help
+\end{lstlisting}
+
+The command prints the available options. To run the automatic tests, use:
+
+\begin{lstlisting}[style=sh]
+pip install -e ".[dev]"
+pytest
+\end{lstlisting}
+
+All 29 tests should pass.
+
+\subsection{Dependencies}
+
+\begin{manualtable}{P{0.2\textwidth}P{0.2\textwidth}L}{Required dependencies.}{tab:dependencies}
+\thead Dependency & \sffamily Minimum version & \sffamily Purpose \\ \midrule
+casadi & 3.7 & Symbolic model, derivatives and optimisation solver \\
+dash & 4.0 & Web page and controls \\
+plotly & 6.0 & Interactive charts \\
+numpy & 1.26 & Numerical arrays \\
+pandas & 2.0 & Log files \\
+scipy & 1.11 & Interpolation of parameter tables \\
+\end{manualtable}
+
+PyBaMM is optional. It is only needed to identify new cell parameters
+(Section~\ref{sec:identify}) and to repeat the model validation. Install it with
+\code{pip install -e ".[identification]"}.
+
+\subsection{Uninstall}
+
+\begin{lstlisting}[style=sh]
+conda deactivate
+conda env remove -n bms-mpc-dashboard
+\end{lstlisting}
+
+\section{Getting started}
+\label{sec:start}
+
+Follow the four steps of Figure~\ref{fig:steps}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=9mm]
+  \tikzset{stepbox/.style={accent,minimum width=30mm,minimum height=17mm}}
+  \node[stepbox] (a) {Start the\\program};
+  \node[stepbox,right=of a] (b) {Open the page\\in a browser};
+  \node[stepbox,right=of b] (c) {Select a\\scenario};
+  \node[stepbox,right=of c] (d) {Observe and\\change limits};
+  \draw[flow] (a) -- (b); \draw[flow] (b) -- (c); \draw[flow] (c) -- (d);
+  \foreach \n/\t in {a/1,b/2,c/3,d/4} \node[badge] at (\n.north west) {\t};
+\end{tikzpicture}
+\caption{First use in four steps.}
+\label{fig:steps}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{Start the program} in a terminal. Leave the terminal open.
+\begin{lstlisting}[style=sh]
+bms-mpc-dashboard
+\end{lstlisting}
+  \item \textbf{Open} \url{http://127.0.0.1:8050} in a browser. The fishing boat scenario
+    starts immediately, at 60 times real speed.
+  \item \textbf{Select a scenario} with the first menu. A new scenario always starts from
+    the beginning.
+  \item \textbf{Observe} the charts. Move a slider, for example \key{Maximum cell
+    temperature}, and note how the plan of the MPC (dotted line) changes.
+\end{enumerate}
+
+To stop the program, press \key{Ctrl+C} in the terminal. Closing the browser tab does not
+stop it.
+
+\subsection{Command-line options}
+
+\begin{manualtable}{P{0.27\textwidth}P{0.16\textwidth}L}{Options of the command \code{bms-mpc-dashboard}.}{tab:cli}
+\thead Option & \sffamily Default & \sffamily Meaning \\ \midrule
+\code{-{}-scenario NAME} & \code{boat\_trip} & Initial scenario: \code{boat\_trip}, \code{fast\_charge} or \code{peak\_shaving} \\
+\code{-{}-replay CSV} & none & Replay a recorded log (Section~\ref{sec:replay}) \\
+\code{-{}-port PORT} & \code{8050} & Port of the web page \\
+\code{-{}-host HOST} & \code{127.0.0.1} & Network address. The default accepts only this computer \\
+\end{manualtable}
+
+\begin{warningbox}
+\code{-{}-host 0.0.0.0} makes the page available to other computers. There is no login:
+everyone who can open the page can also change the settings. Use this option only on a
+trusted network.
+\end{warningbox}
+
+\section{The dashboard}
+\label{sec:tour}
+
+Figure~\ref{fig:tour} shows the complete page. Table~\ref{tab:tour} explains the numbers.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[inner sep=0,draw=CodeFrame] (img) {\includegraphics[width=0.88\textwidth]{screenshots/overview.png}};
+  \begin{scope}[shift={(img.north west)},x={(img.north east)},y={(img.south west)}]
+    % Pixel coordinates of the page divided by its size, 1360 x 1934.
+    \foreach \px/\py/\t in {12/33/1,12/80/2,12/275/3,665/392/4,1332/392/5,665/747/6,
+      1332/747/7,665/1101/8,1332/1101/9,665/1456/10,1332/1456/11,1332/1864/12}
+      \node[badge] at ({\px/1360},{\py/1934}) {\t};
+  \end{scope}
+\end{tikzpicture}
+\caption{The complete dashboard during the fishing boat scenario.}
+\label{fig:tour}
+\end{figure}
+
+\begin{manualtable}{P{0.05\textwidth}P{0.27\textwidth}L}{Areas of the dashboard.}{tab:tour}
+\thead No. & \sffamily Area & \sffamily Content \\ \midrule
+1 & Header & Data source, status and buttons \\
+2 & Controls & Scenario, speed, limits and faults \\
+3 & Tiles & Most important values at this moment \\
+4 & State of charge & Estimate, uncertainty and prediction \\
+5 & Pack current & Requested, applied and planned current with its limits \\
+6 & Cell voltage & Highest and lowest cell \\
+7 & Temperature & Hottest cell \\
+8 & Cell voltage deviation & Difference of each cell from the mean, and balancing \\
+9 & Cell resistance & Estimated resistance of each cell \\
+10 & MPC solve time & Calculation time of every control step \\
+11 & Controller & Settings and result of the optimisation \\
+12 & Table & Latest 20 samples as numbers \\
+\end{manualtable}
+
+\subsection{Header and status}
+
+\begin{figure}[H]
+\centering
+\screenshot{header.png}
+\caption{Header with data source, status and buttons.}
+\label{fig:header}
+\end{figure}
+
+\begin{manualtable}{P{0.2\textwidth}L}{Buttons.}{tab:buttons}
+\thead Button & \sffamily Function \\ \midrule
+\key{Start} / \key{Pause} & Continue or hold the run \\
+\key{Restart} & Begin the present scenario again. This also resets a protection trip \\
+\key{Download log} & Save all samples of the run as \code{bms\_mpc\_log.csv} \\
+\key{Dark mode} & Change between light and dark colours \\
+\end{manualtable}
+
+\begin{manualtable}{P{0.33\textwidth}L}{Status messages.}{tab:status}
+\thead Status & \sffamily Meaning \\ \midrule
+Ready & No step has been calculated yet \\
+Following request & The pack delivers the requested power \\
+Limited by \ldots & The MPC reduces the power to respect the named limit: current, voltage, SOC or temperature \\
+Paused, Finished & The run is on hold, or the scenario has ended \\
+MPC failed, fallback active & The solver did not converge. The request is clipped to the peak limits \\
+Tripped: \ldots & The protection opened the contactor. The current is zero until \key{Restart} \\
+Error & The control loop stopped. The reason appears below the header \\
+\end{manualtable}
+
+\subsection{Controls}
+
+\begin{figure}[H]
+\centering
+\screenshot{controls.png}
+\caption[{Controls}]{Controls. All changes except the scenario take effect without a restart.}
+\label{fig:controls}
+\end{figure}
+
+\begin{manualtable}{P{0.25\textwidth}P{0.2\textwidth}L}{Controls.}{tab:controls}
+\thead Control & \sffamily Range & \sffamily Function \\ \midrule
+Scenario & 3, plus replay & Load on the pack (Section~\ref{sec:scenarios}) \\
+Speed & 1, 10, 60, 200$\times$ & Simulated time per real time. The highest speed is reached only if the computer is fast enough \\
+Show & 30 min, 1 h, all & Length of the history in the charts \\
+Maximum SOC & 50 to 100\% & Upper SOC limit of the MPC \\
+Maximum cell temperature & 35 to 55\,°C & Temperature limit of the MPC \\
+Ambient temperature & 15 to 45\,°C & Temperature of the surrounding air \\
+Injected faults & on or off & Disturbances of the simulated pack (Section~\ref{sec:faults}) \\
+\end{manualtable}
+
+\begin{warningbox}
+The LG M50T datasheet permits charging only up to 45\,°C, and with only 0.3C below 25\,°C.
+The sliders reach beyond these conditions for studies in simulation. The dashboard does not
+reduce the charge current automatically at low temperature.
+\end{warningbox}
+
+\subsection{Tiles}
+
+\begin{figure}[H]
+\centering
+\screenshot{tiles.png}
+\caption{Tiles with the present values.}
+\label{fig:tiles}
+\end{figure}
+
+Current and power are \textbf{positive on discharge} and \textbf{negative on charge}
+(Figure~\ref{fig:sign}). The tiles \key{Discharge limit} and \key{Charge limit} state the
+largest current that all cells can hold for the next 10~s.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[warm,minimum width=26mm,minimum height=13mm] (p1) {Battery pack};
+  \node[block,right=26mm of p1,minimum height=13mm] (l1) {Load};
+  \draw[->,line width=2pt,AppBlue] (p1) -- node[above,black]{$I>0$} node[below,lab]{discharge} (l1);
+  \node[warm,right=16mm of l1,minimum width=26mm,minimum height=13mm] (p2) {Battery pack};
+  \node[block,right=26mm of p2,minimum height=13mm] (l2) {Charger};
+  \draw[->,line width=2pt,AppOrange] (l2) -- node[above,black]{$I<0$} node[below,lab]{charge} (p2);
+\end{tikzpicture}
+\caption{Sign convention for current and power.}
+\label{fig:sign}
+\end{figure}
+
+\subsection{Reading a prediction chart}
+\label{sec:reading}
+
+Charts 4 to 7 share the same structure. The thin vertical line marks the present. The past
+is on its left and the plan of the MPC, a dotted line, is on its right.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[inner sep=0] (img) {\screenshot[0.76\textwidth]{card_current.png}};
+  \begin{scope}[shift={(img.north west)},x={(img.north east)},y={(img.south west)}]
+    \node[badge] (n1) at (0.45,0.52) {1};
+    \node[badge] (n2) at (0.835,0.53) {2};
+    \node[badge] (n3) at (0.925,0.42) {3};
+    \node[badge] (n4) at (0.45,0.775) {4};
+  \end{scope}
+\end{tikzpicture}
+\caption[{Pack current during the fishing scenario}]{Pack current during the fishing scenario: \badge{1}~applied current (it covers the
+requested current while the request is met), \badge{2}~present time, \badge{3}~planned
+current, here for the winch that starts in about three minutes, \badge{4}~peak limits.}
+\label{fig:reading}
+\end{figure}
+
+\begin{note}
+Position the pointer over a chart to read exact values. Drag to enlarge a region and
+double-click to return to the full view.
+\end{note}
+
+\subsection{State of charge, voltage and temperature}
+
+\begin{figure}[H]
+\centering
+\screenshot[0.49\textwidth]{card_soc.png}\hfill
+\screenshot[0.49\textwidth]{card_voltage.png}
+\caption[{State of charge (left) and extreme cell voltages (right)}]{State of charge (left) and extreme cell voltages (right). The voltage plan falls
+sharply at the start of the winch.}
+\label{fig:socvoltage}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{State of charge.} The blue line is the EKF estimate and the shaded band is
+    two standard deviations ($\pm2\sigma$). The orange line, the true SOC, exists only in a
+    simulation.
+  \item \textbf{Cell voltage.} Only the highest and the lowest cell are drawn, because
+    these two cells reach a limit first.
+  \item \textbf{Temperature.} The hottest cell and its limit.
+\end{itemize}
+
+Limits appear as dashed lines when the data come close to them.
+
+\subsection{Comparison of the cells}
+
+\begin{figure}[H]
+\centering
+\screenshot[0.49\textwidth]{card_deviation.png}\hfill
+\screenshot[0.49\textwidth]{card_resistance.png}
+\caption{Voltage deviation (left) and estimated resistance (right) of the 14 cell groups.}
+\label{fig:cells}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Voltage deviation.} An orange diamond marks a cell group whose bleed
+    resistor is on. Balancing starts when the SOC of a group exceeds that of the lowest
+    group by more than 0.5 percentage points. It is therefore normal that most groups are
+    balanced and the weakest group is not.
+  \item \textbf{Cell resistance.} 100\% is the value in the parameter table. Deviations of
+    about 5 to 15\% are usual in the simulation, because the estimate also absorbs other
+    model errors. One group that lies clearly above the others deserves attention.
+\end{itemize}
+
+\subsection{Solver information}
+
+\begin{figure}[H]
+\centering
+\screenshot[0.49\textwidth]{card_solver.png}\hfill
+\screenshot[0.49\textwidth]{card_controller.png}
+\caption{Solve time (left) and controller information (right).}
+\label{fig:solver}
+\end{figure}
+
+The solve time must remain well below the control interval of 10~s. The dashed line marks
+the 99th percentile (p99): 99 of 100 steps are faster. A \key{Constraint violation} of zero
+means that the plan respects all limits.
+
+\section{Scenarios}
+\label{sec:scenarios}
+
+\begin{figure}[H]
+\centering
+\includegraphics{figures/requests.pdf}
+\caption[{Requested power of the three scenarios}]{Requested power of the three scenarios. Positive power discharges the pack.}
+\label{fig:requests}
+\end{figure}
+
+\begin{manualtable}{P{0.2\textwidth}P{0.1\textwidth}P{0.12\textwidth}L}{Scenarios. The loads are synthetic examples, not measurements.}{tab:scenarios}
+\thead Scenario & \sffamily Initial SOC & \sffamily Duration & \sffamily Purpose \\ \midrule
+Fishing boat trip & 88\% & 140 min & Propulsion with short winch peaks; ends near the lower SOC limit \\
+Fast charge & 15\% & 120 min & Charging that is limited in turn by current, voltage and SOC \\
+BESS peak shaving & 50\% & 180 min & Alternating charge and discharge of a stationary battery \\
+\end{manualtable}
+
+The estimator deliberately starts with an SOC that is 8 percentage points too low, so that
+its convergence becomes visible.
+
+\section{Injected faults}
+\label{sec:faults}
+
+\begin{manualtable}{P{0.28\textwidth}P{0.27\textwidth}L}{Faults of the simulated pack.}{tab:faults}
+\thead Fault & \sffamily Effect & \sffamily What to observe \\ \midrule
+Cell 5 at 180\% resistance & More voltage drop and heat in one cell group & Charts 8 and 9: cell 5 separates from the others \\
+Cooling reduced to 30\% & Heat leaves the cells more slowly & Chart 7: temperature rises and the MPC reduces the current \\
+\end{manualtable}
+
+The estimator and the MPC are not informed about a fault. They have to detect its effect in
+the measurements.
+
+\section{Tutorials}
+\label{sec:tutorials}
+
+\subsection{Tutorial 1: Charge within a temperature limit}
+\label{sec:tutorial1}
+
+\textbf{Aim:} observe how the MPC trades charging speed for temperature.
+
+\begin{enumerate}
+  \item Select the scenario \key{Fast charge}, the speed \key{200$\times$} and
+    \key{Whole run}.
+  \item Wait until the time axis reaches about 8 minutes.
+  \item Move \key{Maximum cell temperature} to 38\,°C.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\screenshot[0.49\textwidth]{fault_temperature.png}\hfill
+\screenshot[0.49\textwidth]{fault_current.png}
+\caption[{Result of Tutorials 1 and 2 together}]{Result of Tutorials 1 and 2 together. The temperature settles at 38\,°C (left)
+because the MPC reduces the charge current from 68\,A to about 50\,A (right).}
+\label{fig:tutorial1}
+\end{figure}
+
+\textbf{Explanation.} The MPC reduces the current \emph{before} the limit is reached,
+because the temperature is part of its prediction. A simple controller would react only
+after the limit has been exceeded. The status changes to \emph{Limited by temperature}. The
+small steps in the current are caused by noise of the temperature sensors.
+
+\subsection{Tutorial 2: Find a weak cell}
+\label{sec:tutorial2}
+
+\textbf{Aim:} detect a cell group with increased resistance during operation.
+
+\begin{enumerate}
+  \item Continue Tutorial 1, or start any scenario with a load.
+  \item Activate \key{Cell 5 at 180\% resistance}.
+  \item Compare the charts \key{Cell voltage deviation} and \key{Cell resistance}.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[inner sep=0] (a) {\screenshot[0.49\textwidth]{fault_deviation.png}};
+  \node[inner sep=0,right=2mm of a] (b) {\screenshot[0.49\textwidth]{fault_resistance.png}};
+  \begin{scope}[shift={(a.north west)},x={(a.north east)},y={(a.south west)}]
+    \draw[AppOrange,line width=1.2pt] (0.387,0.342) circle[radius=2.6mm];
+  \end{scope}
+  \begin{scope}[shift={(b.north west)},x={(b.north east)},y={(b.south west)}]
+    \draw[AppOrange,line width=1.2pt] (0.387,0.315) circle[radius=2.6mm];
+  \end{scope}
+\end{tikzpicture}
+\caption{Cell 5 is identified by its voltage (left) and by its estimated resistance
+(right).}
+\label{fig:tutorial2}
+\end{figure}
+
+\textbf{Explanation.} The voltage deviation depends on the present current and vanishes at
+rest. The estimated resistance is the more reliable indicator, because it describes the
+cell itself. In this run the estimate approaches 170\%, compared with the true value of
+about 180\% relative to the initial resistance of the cell.
+
+\subsection{Tutorial 3: Save and replay a run}
+\label{sec:tutorial3}
+
+\textbf{Aim:} analyse a stored run again.
+
+\begin{enumerate}
+  \item Select \key{Download log}. The browser saves \code{bms\_mpc\_log.csv}.
+  \item Stop the program with \key{Ctrl+C}.
+  \item Start it again with the log:
+\end{enumerate}
+\begin{lstlisting}[style=sh]
+bms-mpc-dashboard --replay ~/Downloads/bms_mpc_log.csv
+\end{lstlisting}
+
+The header now shows \emph{Replay of bms\_mpc\_log.csv}, and the chart of the pack current
+shows \emph{Measured} instead of \emph{Applied}.
+
+\section{Using a recorded log}
+\label{sec:replay}
+
+In a replay the MPC is \textbf{advisory}: it shows what it would do, but the pack follows
+the log (Figure~\ref{fig:replay}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=8mm and 12mm]
+  \node[lab] (t1) {\bfseries Simulation: closed loop};
+  \node[accent,below=3mm of t1] (m1) {EKF and MPC};
+  \node[warm,below=11mm of m1] (p1) {Simulated pack};
+  \draw[flow] ([xshift=-7mm]m1.south) -- node[lab,left]{current} ([xshift=-7mm]p1.north);
+  \draw[flow] ([xshift=7mm]p1.north) -- node[lab,right]{sensors} ([xshift=7mm]m1.south);
+  \node[lab,right=48mm of t1] (t2) {\bfseries Replay: advisory};
+  \node[accent,below=3mm of t2] (m2) {EKF and MPC};
+  \node[warm,below=11mm of m2] (p2) {Recorded log};
+  \draw[flow] (p2) -- node[lab,right]{sensors} (m2);
+  \node[block,right=of m2] (s2) {Proposal\\on screen};
+  \draw[flow] (m2) -- (s2);
+\end{tikzpicture}
+\caption{Closed-loop simulation and advisory replay.}
+\label{fig:replay}
+\end{figure}
+
+\begin{manualtable}{P{0.38\textwidth}P{0.12\textwidth}L}{Columns of a log in CSV format.}{tab:csv}
+\thead Column & \sffamily Required & \sffamily Description \\ \midrule
+\code{Time [s]} & yes & Strictly increasing \\
+\code{Current [A]} & yes & Pack current, positive on discharge \\
+\code{Cell 1 voltage [V]}, \code{Cell 2 \ldots} & yes & One column per series cell group \\
+\code{Cell 1 temperature [degC]}, \ldots & yes, or next & One column per series cell group \\
+\code{Temperature [degC]} & yes, or previous & One temperature for all cells \\
+\code{Requested power [W]} & no & The measured power is used if it is absent \\
+\end{manualtable}
+
+A valid file for two cells looks as follows:
+
+\begin{lstlisting}[style=sh]
+Time [s],Current [A],Cell 1 voltage [V],Cell 2 voltage [V],Temperature [degC]
+0,0.0,3.912,3.908,29.8
+1,20.1,3.871,3.866,29.8
+2,20.0,3.869,3.865,29.9
+\end{lstlisting}
+
+Observe the following rules:
+
+\begin{itemize}
+  \item The log should begin while the pack is close to rest. The initial SOC is derived
+    from the first voltages.
+  \item Missing values are not permitted.
+  \item The number of series cells is taken from the file. The \textbf{number of parallel
+    cells and the cell parameters} are not; adjust them as described in
+    Section~\ref{sec:pack}. The results are meaningless if the parameters describe another
+    cell.
+\end{itemize}
+
+\section{Troubleshooting}
+\label{sec:trouble}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=6mm and 14mm]
+  \node[decision] (q1) {Does the page\\open?};
+  \node[decision,below=of q1] (q2) {Do the charts\\move?};
+  \node[decision,below=of q2] (q3) {Is the power\\as requested?};
+  \node[green,below=of q3] (ok) {Normal operation};
+  \node[block,right=of q1] (a1) {Is the terminal still open? Has it printed the\\address? If the port is in use, add \code{-{}-port 8060}};
+  \node[block,right=of q2] (a2) {Read the status: \key{Start} if paused,\\\key{Restart} if finished, tripped or in error};
+  \node[block,right=of q3] (a3) {The status names the active limit.\\This is usually correct behaviour};
+  \foreach \i in {1,2,3} \draw[flow] (q\i) -- node[lab,above]{no} (a\i);
+  \draw[flow] (q1) -- node[lab,right]{yes} (q2);
+  \draw[flow] (q2) -- node[lab,right]{yes} (q3);
+  \draw[flow] (q3) -- node[lab,right]{yes} (ok);
+\end{tikzpicture}
+\caption{First steps when something does not work.}
+\label{fig:trouble}
+\end{figure}
+
+\begin{longtable}{P{0.36\textwidth}P{0.58\textwidth}}
+\caption{Frequent problems.}\label{tab:trouble}\\
+\toprule \thead Problem & \sffamily Solution \\ \midrule \endfirsthead
+\toprule \thead Problem & \sffamily Solution \\ \midrule \endhead
+\bottomrule \endfoot
+\code{bms-mpc-dashboard: command not found} & Activate the environment first: \code{conda activate bms-mpc-dashboard}. \\ \addlinespace
+\emph{needs the columns \ldots} & The log lacks a required column, or a column name differs from Table~\ref{tab:csv}. Names and units must match exactly. \\ \addlinespace
+\emph{Time in \ldots{} must increase strictly} & Remove repeated or unsorted time stamps from the log. \\ \addlinespace
+\emph{has missing values} & Fill or remove the incomplete rows of the log. \\ \addlinespace
+\key{Download log} has no effect & No control step has been calculated yet. Select \key{Start} first. \\ \addlinespace
+200$\times$ is slower than expected & The solver limits the speed. This does not affect the results. \\ \addlinespace
+Settings change by themselves & All browser tabs share one session. Another tab or user has changed them. \\ \addlinespace
+The SOC in a replay is implausible & Check the sign of the current, the number of parallel cells and the cell parameters. \\
+\end{longtable}
