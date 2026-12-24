@@ -1,0 +1,111 @@
+\chapter{Validation}
+\label{ch:validation}
+
+All results in this chapter are \textbf{simulations}. They were obtained on a cloud computer
+(Intel Xeon 2.30\,GHz, 4 virtual cores, Ubuntu 24.04, Python 3.13, CasADi 3.8.1). The
+following command repeats them:
+
+\begin{lstlisting}[style=sh]
+python scripts/validate.py
+\end{lstlisting}
+
+\section{Results of the scenarios}
+
+\begin{manualtable}{P{0.19\textwidth}P{0.17\textwidth}P{0.15\textwidth}P{0.18\textwidth}L}{Closed-loop results with default settings. SOC errors exclude the first 10 minutes.}{tab:results}
+\thead Scenario & \sffamily Cell voltage & \sffamily Highest temperature & \sffamily SOC error, RMSE / max. & \sffamily Failed solves \\ \midrule
+Fishing boat trip & 3.231 to 4.096\,V & 36.4\,°C & 0.14\% / 0.47\% & 0 of 840 \\
+Fast charge & 3.508 to 4.188\,V & 39.5\,°C & 0.61\% / 1.21\% & 0 of 720 \\
+BESS peak shaving & 3.377 to 3.818\,V & 35.1\,°C & 0.07\% / 0.21\% & 0 of 1080 \\
+\end{manualtable}
+
+\begin{figure}[H]
+\centering
+\includegraphics{figures/run_boat_trip.pdf}
+\caption[{Fishing boat trip}]{Fishing boat trip. The three peaks are the winch. Near the end, the MPC reduces the
+current because the SOC approaches 10\%.}
+\label{fig:runboat}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics{figures/run_fast_charge.pdf}
+\caption[{Fast charge}]{Fast charge. The request is intentionally higher than permitted. The current is
+limited first by the datasheet value, then by the voltage and finally by the SOC.}
+\label{fig:runcharge}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics{figures/run_peak_shaving.pdf}
+\caption[{BESS peak shaving}]{BESS peak shaving. The charge current reaches the datasheet limit at the deepest
+points of the request.}
+\label{fig:runpeak}
+\end{figure}
+
+\section{Solve time}
+
+\begin{figure}[H]
+\centering
+\includegraphics{figures/solve_time.pdf}
+\caption[{Share of control steps that are solved within a given time}]{Share of control steps that are solved within a given time. Three scenarios were
+calculated simultaneously for this figure.}
+\label{fig:solvetime}
+\end{figure}
+
+\begin{manualtable}{P{0.3\textwidth}LLL}{Solve time when each scenario runs alone.}{tab:solvetime}
+\thead Scenario & \sffamily Mean & \sffamily p99 & \sffamily Maximum \\ \midrule
+Fishing boat trip & 49\,ms & 116\,ms & 148\,ms \\
+Fast charge & 79\,ms & 198\,ms & 664\,ms \\
+BESS peak shaving & 44\,ms & 91\,ms & 130\,ms \\
+\end{manualtable}
+
+All values are far below the control interval of 10~s. They apply to a personal computer and
+do not permit a conclusion about a microcontroller.
+
+\section{Accuracy of the model and the solver}
+
+\begin{manualtable}{P{0.42\textwidth}L}{Further checks.}{tab:checks}
+\thead Check & \sffamily Result \\ \midrule
+2RC model against PyBaMM DFN, boat trip & RMSE 7.2\,mV, maximum 49.7\,mV \\
+2RC model against PyBaMM DFN, peak shaving & RMSE 7.2\,mV, maximum 20.8\,mV \\
+2RC model against PyBaMM DFN, fast charge & RMSE 12.4\,mV, maximum 25.5\,mV, first 337 of 720 samples only \\
+IPOPT against an SQP method, 12 random problems & Largest difference in pack current 0.05\,A \\
+Charge balance over one hour & Error below $10^{-12}$\,A\,h \\
+Heat balance over one hour & Error 0.016\,J of 389.5\,J \\
+\end{manualtable}
+
+The comparison with the DFN is isothermal at 25\,°C. In the fast-charge case, the DFN reached
+a voltage cut-off after 337 samples; no statement is possible for the remainder.
+
+\section{Sensitivity}
+
+Table~\ref{tab:sensitivity} shows the first 40 minutes of the boat trip with a temperature
+limit of 34\,°C, which forces the MPC to reduce the power. About 1.51\,kWh were requested.
+The highest measured temperature was 34.3\,°C in every case.
+
+\begin{manualtable}{P{0.42\textwidth}LL}{Influence of the MPC settings.}{tab:sensitivity}
+\thead Setting & \sffamily Delivered energy & \sffamily Mean solve time \\ \midrule
+$N=30$, $T_s=10$\,s (default) & 1.293\,kWh & 118\,ms \\
+$N=15$, $T_s=10$\,s & 1.294\,kWh & 43\,ms \\
+$N=60$, $T_s=10$\,s & 1.286\,kWh & 214\,ms \\
+$N=60$, $T_s=5$\,s & 1.291\,kWh & 196\,ms \\
+$N=15$, $T_s=20$\,s & 1.294\,kWh & 52\,ms \\
+Rate weight 1 instead of 0.1 & 1.295\,kWh & 96\,ms \\
+\end{manualtable}
+
+The delivered energy hardly depends on these settings in this case. The solve times are only
+roughly comparable, because two cases were calculated at the same time.
+
+\section{Limitations}
+\label{sec:limitations}
+
+\begin{itemize}
+  \item The simulated pack and the MPC use the same model structure. A real pack will
+    probably produce larger errors.
+  \item Thermal parameters, cell spread and sensor noise are assumptions.
+  \item Hysteresis, reversible heat, ageing and heat exchange between cells are not
+    modelled. The cells of a parallel group share the current equally.
+  \item The capacity is not estimated. SOC errors therefore grow with differences in
+    capacity.
+  \item No test on hardware has been performed.
+\end{itemize}

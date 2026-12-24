@@ -1,0 +1,170 @@
+\chapter{Customisation}
+\label{ch:custom}
+
+This chapter addresses users with basic knowledge of Python. The examples are also stored
+in the folder \code{examples} of this manual. Figure~\ref{fig:extend} shows where to begin.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=5mm and 16mm]
+  \node[decision] (q) {What should\\change?};
+  \node[accent,right=20mm of q,yshift=21mm,minimum width=42mm] (a) {Number of cells, cooling};
+  \node[accent,below=of a,minimum width=42mm] (b) {Load profile};
+  \node[accent,below=of b,minimum width=42mm] (c) {Cell type};
+  \node[accent,below=of c,minimum width=42mm] (d) {Data from hardware};
+  \foreach \n/\s in {a/pack,b/scenario,c/identify,d/hardware}{
+    \draw[flow] (q.east) -- ++(8mm,0) |- (\n.west);
+    \node[lab,right=5mm of \n] {Section~\ref{sec:\s}};}
+\end{tikzpicture}
+\caption{Entry points for customisation.}
+\label{fig:extend}
+\end{figure}
+
+\section{Run without the web page}
+\label{sec:headless}
+
+A simulation can run in a script, for example to compare many settings:
+
+\lstinputlisting[style=py]{examples/headless.py}
+
+The output is:
+
+\begin{lstlisting}[style=sh]
+SOC 25.2%
+Current -67.9 A
+\end{lstlisting}
+
+\section{Change the pack}
+\label{sec:pack}
+
+Parameters are stored by name with their unit. The following script starts the dashboard
+with a 16s10p pack and better cooling:
+
+\lstinputlisting[style=py]{examples/custom_pack.py}
+
+A misspelled name causes a \code{ParameterError}, so that an error cannot remain unnoticed.
+All names are listed in \code{parameters.py}.
+
+\begin{note}
+The scenarios request a fixed power in watts. A smaller pack is therefore loaded more
+heavily by the same scenario.
+\end{note}
+
+\section{Add a scenario}
+\label{sec:scenario}
+
+A scenario is a function that returns the requested power in watts for given times in
+seconds. Positive values discharge the pack.
+
+\lstinputlisting[style=py]{examples/custom_scenario.py}
+
+The new scenario appears in the menu of the dashboard.
+
+\section{Change the MPC}
+\label{sec:settings}
+
+Horizon, sample time and weights are fields of \code{MPCSettings}
+(Section~\ref{sec:api-controller}). The dashboard uses the default values. Pass other
+values to \code{ControlLoop}:
+
+\begin{lstlisting}[style=py]
+from bms_mpc_dashboard.controller import MPCSettings
+
+settings = MPCSettings(horizon=60, dt=5.0, rate_weight=1.0)
+\end{lstlisting}
+
+\begin{manualtable}{P{0.25\textwidth}LL}{Effect of the settings.}{tab:tuning}
+\thead Setting & \sffamily Larger value & \sffamily Smaller value \\ \midrule
+\code{horizon} & Looks further ahead, longer solve time & Faster, but reacts later \\
+\code{dt} & Fewer calculations, coarser control & Finer control, shorter horizon in seconds \\
+\code{rate\_weight} & Smoother current & Faster reaction to the request \\
+\code{slack\_weight} & Limits are enforced more strictly & Limits may be exceeded slightly \\
+\end{manualtable}
+
+\begin{warningbox}
+The option \code{solver="sqpmethod"} is intended for the comparison of single solutions. In
+closed-loop tests it sometimes failed or required several seconds.
+\end{warningbox}
+
+\section{Use another cell}
+\label{sec:identify}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=9mm]
+  \node[warm] (a) {Pulse test\\\footnotesize measured or PyBaMM};
+  \node[accent,right=of a] (b) {Fit $R_0$, $R_1$, $C_1$,\\$R_2$, $C_2$ for each SOC};
+  \node[accent,right=of b] (c) {Two tables\\\footnotesize \code{ocv\_*.csv}, \code{rc\_*.csv}};
+  \node[green,right=of c] (d) {Dashboard};
+  \draw[flow] (a) -- (b); \draw[flow] (b) -- (c); \draw[flow] (c) -- (d);
+\end{tikzpicture}
+\caption{From a pulse test to the parameters of the dashboard.}
+\label{fig:identify}
+\end{figure}
+
+The default tables are created by a virtual pulse test with the Doyle--Fuller--Newman (DFN)
+model of PyBaMM: a discharge pulse of 0.5C for 180~s followed by 900~s of rest, at 13 values
+of SOC.
+
+\begin{lstlisting}[style=sh]
+pip install -e ".[identification]"
+python scripts/identify_ecm.py
+\end{lstlisting}
+
+For another cell:
+
+\begin{enumerate}
+  \item Replace the parameter set in \code{scripts/identify\_ecm.py}, or fit your own pulse
+    measurements and write tables with the same columns.
+  \item Replace the files in \code{src/bms\_mpc\_dashboard/data}.
+  \item Update capacity, voltage limits, current limits, mass and thermal values in
+    \code{parameters.py} from the datasheet of the cell.
+\end{enumerate}
+
+\begin{note}
+Cells of type LFP have a very flat open-circuit voltage curve. The SOC then has little
+influence on the voltage, and the estimate is expected to converge more slowly. The filter
+has not been tested with such a cell.
+\end{note}
+
+\section{Connect hardware}
+\label{sec:hardware}
+
+Release \manualrelease{} contains no hardware driver. The class \code{DataSource} defines
+the interface: \code{read} returns the latest measurement, \code{advance} waits for the next
+one, and \code{requested\_power} returns the request for the coming steps.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=6mm and 14mm]
+  \node[accent,minimum height=25mm,minimum width=30mm] (loop) {Control loop};
+  \node[block,right=of loop,minimum height=25mm,minimum width=30mm] (ds) {\code{DataSource}\\\footnotesize interface};
+  \node[green,right=18mm of ds,yshift=11mm,minimum width=44mm] (s) {\code{SimulatedSource}};
+  \node[green,right=18mm of ds,minimum width=44mm] (r) {\code{CSVReplaySource}};
+  \node[warm,right=18mm of ds,yshift=-11mm,minimum width=44mm] (h) {Your driver, e.g. CAN};
+  \draw[flow,<->] (loop) -- (ds);
+  \foreach \n in {s,r,h} \draw[flow,<->] (ds.east) -- (\n.west);
+\end{tikzpicture}
+\caption[{Data sources}]{Data sources. Green sources are included; the orange source is written by the
+user.}
+\label{fig:sources}
+\end{figure}
+
+The following skeleton connects a driver in advisory mode. The driver object must provide
+\code{read()} and \code{wait\_for\_next\_sample()}.
+
+\lstinputlisting[style=py]{examples/live_source.py}
+
+Call \code{loop.step()} repeatedly. Each call processes ten samples and returns the results
+as a dictionary.
+
+\begin{note}
+\code{DashboardSession} creates only simulated and replayed sources. To display a live
+source on the web page, extend the method \code{\_create\_loop} in \code{session.py}. The
+skeleton was tested with a dummy driver only.
+\end{note}
+
+\begin{warningbox}
+Begin with \code{is\_controllable = False}. In this mode the program observes and proposes a
+current, but it does not control the pack.
+\end{warningbox}
