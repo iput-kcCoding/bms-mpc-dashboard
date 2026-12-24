@@ -157,3 +157,13 @@ are **simulations**.
 | `engine.py`, `session.py` | Control loop and background thread |
 | `app/` | Dash page, figures and styles |
 | `scripts/`, `tests/` | Identification, validation and pytest tests |
+
+## License
+
+- **Code:** [BSD 3-Clause](LICENSE). This includes the Python and JavaScript files in
+  `docs/manual/examples` and `docs/manual/tools`.
+- **Manual:** text, figures and screenshots in `docs/manual` are licensed under
+  [Creative Commons Attribution 4.0 International](docs/manual/LICENSE) (CC BY 4.0).
+
+The archives in `dist` were made before the license files were added. The same licenses
+apply to their contents. Dependencies such as CasADi (LGPL-3.0) keep their own licenses.
