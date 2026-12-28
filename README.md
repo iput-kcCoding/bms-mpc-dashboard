@@ -7,6 +7,11 @@ estimate, the estimated cell resistance and the solver time.
 
 It runs on a **simulated pack** by default and can replay a recorded CSV log.
 
+![Dashboard during the fishing boat scenario](docs/images/dashboard-boat-trip.gif)
+
+*Simulated fishing boat trip of 140 minutes, shown about 500 times faster than real time. The
+dotted lines are the MPC prediction, which shows the winch load before it starts.*
+
 ## Quick start
 
 ```bash
