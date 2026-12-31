@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Live data over CAN (`--can`), listen only, for a microcontroller that reads a cell controller
+  such as the NXP BMA7426. Includes a C99 sender, a DBC file and a virtual device. Not tested on
+  hardware.
+- Pack files in JSON (`--pack`) and a generic LFP template.
+- The uncertainty of the initial SOC follows from the open-circuit voltage curve in live mode.
+- Fix: the limits in the figures use the parameters of the session, not always the LG M50.
+- Fix: a steep open-circuit voltage curve no longer gives a spline that decreases with SOC.
+
 ## 0.1.0 (2026-12-31)
 
 First public release.
