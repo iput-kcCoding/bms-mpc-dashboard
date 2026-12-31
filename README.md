@@ -7,7 +7,7 @@ estimate, the estimated cell resistance and the solver time.
 
 It runs on a **simulated pack** by default and can replay a recorded CSV log.
 
-![Dashboard during the fishing boat scenario](docs/images/dashboard-boat-trip.gif)
+![Dashboard during the fishing boat scenario](https://raw.githubusercontent.com/iput-kcCoding/bms-mpc-dashboard/main/docs/images/dashboard-boat-trip.gif)
 
 *Simulated fishing boat trip of 140 minutes, shown about 500 times faster than real time. The
 dotted lines are the MPC prediction, which shows the winch load before it starts.*
@@ -15,12 +15,20 @@ dotted lines are the MPC prediction, which shows the winch load before it starts
 ## Quick start
 
 ```bash
-conda env create -f environment.yml
-conda activate bms-mpc-dashboard
+pip install bms-mpc-dashboard
 bms-mpc-dashboard
 ```
 
-Open <http://127.0.0.1:8050>. Without conda: `pip install -e .` with Python 3.10 or later.
+Open <http://127.0.0.1:8050>. Python 3.10 or later is needed. For development, from a copy
+of the repository:
+
+```bash
+conda env create -f environment.yml   # pinned versions, or: pip install -e ".[dev]"
+conda activate bms-mpc-dashboard
+pytest
+```
+
+The [manual] explains the dashboard, the theory, the validation and how to customise it.
 
 | Command | Effect |
 |---|---|
@@ -163,12 +171,27 @@ are **simulations**.
 | `app/` | Dash page, figures and styles |
 | `scripts/`, `tests/` | Identification, validation and pytest tests |
 
+## Citation
+
+Please cite the software with the data in [CITATION.cff]. The default cell comes from the
+`Chen2020` parameter set of PyBaMM, so please cite its source too: C.-H. Chen et al.,
+Journal of The Electrochemical Society 167 (2020) 080534,
+[doi:10.1149/1945-7111/ab9050](https://doi.org/10.1149/1945-7111/ab9050).
+
+## Development
+
+The software, its tests and its manual were developed with the assistance of an AI model
+(Claude, Anthropic).
+
 ## License
 
-- **Code:** [BSD 3-Clause](LICENSE). This includes the Python and JavaScript files in
+- **Code:** [BSD 3-Clause](https://github.com/iput-kcCoding/bms-mpc-dashboard/blob/main/LICENSE). This includes the Python and JavaScript files in
   `docs/manual/examples` and `docs/manual/tools`.
 - **Manual:** text, figures and screenshots in `docs/manual` are licensed under
-  [Creative Commons Attribution 4.0 International](docs/manual/LICENSE) (CC BY 4.0).
+  [Creative Commons Attribution 4.0 International](https://github.com/iput-kcCoding/bms-mpc-dashboard/blob/main/docs/manual/LICENSE) (CC BY 4.0).
 
 The archives in `dist` were made before the license files were added. The same licenses
 apply to their contents. Dependencies such as CasADi (LGPL-3.0) keep their own licenses.
+
+[manual]: https://github.com/iput-kcCoding/bms-mpc-dashboard/blob/main/docs/manual/bms-mpc-dashboard-manual.pdf
+[CITATION.cff]: https://github.com/iput-kcCoding/bms-mpc-dashboard/blob/main/CITATION.cff

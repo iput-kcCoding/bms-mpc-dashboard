@@ -19,3 +19,7 @@ __pycache__/
 
 # Simulated logs, recreated by docs/manual/tools/make_figures.py
 docs/manual/tools/data/
+
+# Packages built for PyPI
+package/
+build/

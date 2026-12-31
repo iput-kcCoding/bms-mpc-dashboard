@@ -81,8 +81,8 @@ environment uses Python 3.12. Ubuntu 22.04 and Windows have not been tested.
 \subsection{Install with conda}
 
 \begin{enumerate}
-  \item Extract \code{bms-mpc-dashboard.zip}.
-  \item Open a terminal in the extracted folder, which contains \code{environment.yml}.
+  \item Download the source code from \url{https://github.com/iput-kcCoding/bms-mpc-dashboard}.
+  \item Open a terminal in the source folder, which contains \code{environment.yml}.
   \item Create and activate the environment:
 \end{enumerate}
 \begin{lstlisting}[style=sh]
@@ -95,7 +95,7 @@ conda activate bms-mpc-dashboard
 \begin{lstlisting}[style=sh]
 python3 -m venv .venv
 source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -e .
+pip install bms-mpc-dashboard
 \end{lstlisting}
 
 \subsection{Verify the installation}
@@ -104,7 +104,8 @@ pip install -e .
 bms-mpc-dashboard --help
 \end{lstlisting}
 
-The command prints the available options. To run the automatic tests, use:
+The command prints the available options. To run the automatic tests, use
+the source folder:
 
 \begin{lstlisting}[style=sh]
 pip install -e ".[dev]"

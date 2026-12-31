@@ -1,0 +1,43 @@
+# Uploads to PyPI when a release is published on GitHub. PyPI must know this workflow as a
+# trusted publisher: owner iput-kcCoding, repository bms-mpc-dashboard, workflow release.yml,
+# environment pypi.
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Compare the tag with the version of the package
+        run: grep -q "\"${GITHUB_REF_NAME#v}\"" src/bms_mpc_dashboard/__init__.py
+      - run: pip install build twine
+      # The folder dist of the repository holds the first archives, so it is not used
+      - run: python -m build --outdir package
+      - run: twine check --strict package/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: package/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
