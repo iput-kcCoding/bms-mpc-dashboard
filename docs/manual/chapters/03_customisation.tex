@@ -123,15 +123,28 @@ For another cell:
 
 \begin{note}
 Cells of type LFP have a very flat open-circuit voltage curve. The SOC then has little
-influence on the voltage, and the estimate is expected to converge more slowly. The filter
-has not been tested with such a cell.
+influence on the voltage. In simulations with the generic LFP template
+(\code{--pack}), the worst cell still had an SOC error of 8\% after 25~minutes when the run
+started at 60\% SOC. Hysteresis is not modelled.
 \end{note}
 
 \section{Connect hardware}
 \label{sec:hardware}
 
-Release \manualrelease{} contains no hardware driver. The class \code{DataSource} defines
-the interface: \code{read} returns the latest measurement, \code{advance} waits for the next
+A BMS that sends its readings over CAN, for example a microcontroller with an NXP BMA7426
+cell controller, can be connected without programming in Python:
+
+\begin{lstlisting}[style=sh]
+pip install -e ".[hardware]"
+bms-mpc-dashboard --can demo --pack examples/lfp_8s_80ah.json
+bms-mpc-dashboard --can socketcan:can0 --pack examples/lfp_8s_80ah.json
+\end{lstlisting}
+
+The second line starts a virtual device, the third line reads a real adapter. The file
+\code{docs/hardware-nxp.md} describes the wiring, the protocol and the firmware. This mode
+was added after release 0.1.0 and was tested with the virtual device only.
+
+For any other connection, write a data source. The class \code{DataSource} defines the interface: \code{read} returns the latest measurement, \code{advance} waits for the next
 one, and \code{requested\_power} returns the request for the coming steps.
 
 \begin{figure}[H]
@@ -141,9 +154,10 @@ one, and \code{requested\_power} returns the request for the coming steps.
   \node[block,right=of loop,minimum height=25mm,minimum width=30mm] (ds) {\code{DataSource}\\\footnotesize interface};
   \node[green,right=18mm of ds,yshift=11mm,minimum width=44mm] (s) {\code{SimulatedSource}};
   \node[green,right=18mm of ds,minimum width=44mm] (r) {\code{CSVReplaySource}};
-  \node[warm,right=18mm of ds,yshift=-11mm,minimum width=44mm] (h) {Your driver, e.g. CAN};
+  \node[warm,right=18mm of ds,yshift=-11mm,minimum width=44mm] (h) {Your driver};
+  \node[green,right=18mm of ds,yshift=22mm,minimum width=44mm] (c) {\code{CANSource}};
   \draw[flow,<->] (loop) -- (ds);
-  \foreach \n in {s,r,h} \draw[flow,<->] (ds.east) -- (\n.west);
+  \foreach \n in {c,s,r,h} \draw[flow,<->] (ds.east) -- (\n.west);
 \end{tikzpicture}
 \caption[{Data sources}]{Data sources. Green sources are included; the orange source is written by the
 user.}
@@ -159,7 +173,7 @@ Call \code{loop.step()} repeatedly. Each call processes ten samples and returns 
 as a dictionary.
 
 \begin{note}
-\code{DashboardSession} creates only simulated and replayed sources. To display a live
+\code{DashboardSession} creates only the included sources. To display another live
 source on the web page, extend the method \code{\_create\_loop} in \code{session.py}. The
 skeleton was tested with a dummy driver only.
 \end{note}

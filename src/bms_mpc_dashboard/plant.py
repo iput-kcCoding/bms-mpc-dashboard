@@ -25,12 +25,15 @@ class Measurement:
         Voltage of each series cell group [V].
     cell_temperatures : numpy.ndarray
         Temperature of each series cell group [K].
+    balancing : numpy.ndarray of bool, optional
+        Cell groups that the hardware is balancing, if it reports them.
     """
 
     time: float
     current: float
     cell_voltages: np.ndarray
     cell_temperatures: np.ndarray
+    balancing: np.ndarray | None = None
 
 
 class PackPlant:

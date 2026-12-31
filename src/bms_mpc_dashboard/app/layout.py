@@ -5,7 +5,7 @@ from __future__ import annotations
 from dash import dcc, html
 
 from bms_mpc_dashboard.scenarios import SCENARIOS
-from bms_mpc_dashboard.session import REPLAY, WEAK_CELL, SessionConfig
+from bms_mpc_dashboard.session import LIVE, REPLAY, WEAK_CELL, SessionConfig
 
 CHARTS = (
     ("soc", "State of charge", "Pack mean, with the MPC prediction"),
@@ -52,7 +52,9 @@ def _slider(name: str, low: float, high: float, value: float, unit: str) -> dcc.
     )
 
 
-def make_layout(config: SessionConfig, has_replay: bool) -> html.Div:
+def make_layout(
+    config: SessionConfig, has_replay: bool, has_live: bool = False
+) -> html.Div:
     """
     Build the page.
 
@@ -62,6 +64,8 @@ def make_layout(config: SessionConfig, has_replay: bool) -> html.Div:
         Initial values of the controls.
     has_replay : bool
         Whether a recorded log can be selected.
+    has_live : bool, optional
+        Whether connected hardware can be selected.
 
     Returns
     -------
@@ -71,6 +75,8 @@ def make_layout(config: SessionConfig, has_replay: bool) -> html.Div:
     scenarios = {key: scenario.label for key, scenario in SCENARIOS.items()}
     if has_replay:
         scenarios[REPLAY] = "Replay of recorded log"
+    if has_live:
+        scenarios[LIVE] = "Live hardware over CAN"
 
     def dropdown(name, options, value):
         return dcc.Dropdown(options, value, id=name, clearable=False, searchable=False)

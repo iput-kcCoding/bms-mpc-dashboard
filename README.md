@@ -8,7 +8,8 @@ filter (EKF) and a nonlinear model predictive controller (MPC). It shows what a 
 BMS monitor does not: the MPC prediction, the current limits, the uncertainty of the SOC
 estimate, the estimated cell resistance and the solver time.
 
-It runs on a **simulated pack** by default and can replay a recorded CSV log.
+It runs on a **simulated pack** by default, can replay a recorded CSV log, and can listen to a
+real BMS over CAN.
 
 ![Dashboard during the fishing boat scenario](https://raw.githubusercontent.com/iput-kcCoding/bms-mpc-dashboard/main/docs/images/dashboard-boat-trip.gif)
 
@@ -37,6 +38,8 @@ The [manual] explains the dashboard, the theory, the validation and how to custo
 |---|---|
 | `bms-mpc-dashboard --scenario fast_charge` | Start with another scenario (`boat_trip`, `fast_charge`, `peak_shaving`) |
 | `bms-mpc-dashboard --replay log.csv` | Replay a recorded log |
+| `bms-mpc-dashboard --can demo --pack examples/lfp_8s_80ah.json` | Live mode with a virtual BMS (needs `pip install "bms-mpc-dashboard[hardware]"`; the pack files are in the repository) |
+| `bms-mpc-dashboard --can socketcan:can0 --pack my_pack.json` | Live mode with real hardware |
 | `bms-mpc-dashboard --port 8060` | Use another port |
 
 The server listens on this computer only. `--host 0.0.0.0` opens it to the network, but
@@ -92,8 +95,8 @@ Default pack: 14s20p LG M50, about 103 A.h and 5.3 kWh.
 The datasheet allows only 0.3C charging below 25 °C. This temperature dependence is **not**
 modelled, so do not use the default charge limit below 25 °C.
 
-To use another cell, replace the two tables in `src/bms_mpc_dashboard/data` and the values
-in `parameters.py`.
+To use another cell or pack, write a JSON file and pass it with `--pack`, see
+[Pack file](https://github.com/iput-kcCoding/bms-mpc-dashboard/blob/main/docs/hardware-nxp.md#pack-file). A generic LFP template is included.
 
 ## Your own data
 
@@ -109,12 +112,18 @@ A CSV log needs these columns:
 
 In a replay the MPC is **advisory**: it shows what it would do, but the pack follows the
 log. The initial SOC comes from the first voltage, so start the log near rest. The cell
-parameters must match the pack; the number of parallel cells is set in `parameters.py`.
+parameters must match the pack; use `--pack` to describe another pack.
 **Download log** in the dashboard writes a file in this format.
 
-For live hardware, subclass `DataSource` in `sources.py` (`read`, `advance`,
-`requested_power`), for example with a CAN driver. No hardware driver is included, and the
-code has not been tested on hardware. It is not a safety function.
+## Live hardware
+
+A microcontroller that reads a battery cell controller, such as the NXP BMA7426, can publish its
+readings with a small CAN protocol. The dashboard listens and shows an **advisory** MPC; it never
+sends a command. The protocol, a C99 sender, a DBC file and the limits of this mode are described
+in [Live data from an NXP battery cell controller](https://github.com/iput-kcCoding/bms-mpc-dashboard/blob/main/docs/hardware-nxp.md).
+
+This mode was tested with a virtual device only, **not on hardware**. It is not a safety function.
+For another connection, subclass `DataSource` in `sources.py`.
 
 ## Validation
 
@@ -169,9 +178,11 @@ are **simulations**.
 |---|---|
 | `src/bms_mpc_dashboard/model.py` | Symbolic cell model used by the plant, the EKF and the MPC |
 | `estimator.py`, `limits.py`, `controller.py` | EKF, peak-current limits, MPC |
+| `live.py`, `can_protocol.py`, `virtual_device.py` | Live source over CAN, its protocol and a virtual BMS |
 | `sources.py`, `plant.py`, `scenarios.py` | Simulated pack, CSV replay, load requests |
 | `engine.py`, `session.py` | Control loop and background thread |
 | `app/` | Dash page, figures and styles |
+| `firmware/`, `examples/` | C sender and DBC file, pack files |
 | `scripts/`, `tests/` | Identification, validation and pytest tests |
 
 ## Citation

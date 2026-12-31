@@ -30,8 +30,16 @@ def make_status(snapshot: Snapshot) -> tuple[str, str]:
     if snapshot.error:
         return "✕ Error", "critical"
     if not snapshot.records:
+        if snapshot.link is not None and snapshot.is_running:
+            return "○ Collecting the first samples", "neutral"
         return "○ Ready", "neutral"
     last = snapshot.records[-1]
+    link = snapshot.link
+    if link is not None and snapshot.is_running:
+        if link.is_stale:
+            return f"▲ No data for {link.age:.0f} s", "serious"
+        if link.faults:
+            return f"✕ BMS reports: {', '.join(link.faults)}", "critical"
     if last["Trip reason"]:
         return f"✕ Tripped: {last['Trip reason']}", "critical"
     if not last["Solver success"]:
@@ -40,6 +48,8 @@ def make_status(snapshot: Snapshot) -> tuple[str, str]:
         return "■ Finished", "neutral"
     if not snapshot.is_running:
         return "‖ Paused", "neutral"
+    if link is not None and link.warnings:
+        return f"▲ {'; '.join(link.warnings)}", "warning"
     if last["Active limits"]:
         return f"▲ Limited by {' and '.join(last['Active limits'])}", "warning"
     return "● Following request", "good"
@@ -86,9 +96,10 @@ def make_tiles(snapshot: Snapshot) -> dict[str, tuple[str, str]]:
 
 
 def _controller_table(snapshot: Snapshot) -> html.Table:
-    settings, limits = snapshot.settings, snapshot.limits
+    settings, limits, link = snapshot.settings, snapshot.limits, snapshot.link
+    advisory = "Advisory (replay)" if link is None else "Advisory (live, listen only)"
     rows = {
-        "Mode": "Closed loop" if snapshot.is_controllable else "Advisory (replay)",
+        "Mode": "Closed loop" if snapshot.is_controllable else advisory,
         "Horizon": f"N = {settings.horizon}, Ts = {settings.dt:.0f} s",
         "Solver": {"sqpmethod": "CasADi SQP with qrqp", "ipopt": "IPOPT"}[
             settings.solver
@@ -97,6 +108,15 @@ def _controller_table(snapshot: Snapshot) -> html.Table:
         "Temperature limit": f"{limits.temperature_max - KELVIN:.0f} °C",
         "Voltage back-off": f"{1e3 * limits.voltage_margin:.0f} mV",
     }
+    if link is not None:
+        rows |= {
+            "Last scan": f"{link.age:.1f} s ago"
+            + (" (stale)" if link.is_stale else ""),
+            "Scans": f"{link.n_scans} received, {link.n_rejected} rejected",
+            "Interpolated samples": str(link.n_interpolated),
+            "BMS faults": ", ".join(link.faults) or "none",
+            "Warnings": "; ".join(link.warnings) or "none",
+        }
     if snapshot.solution is not None:
         solution = snapshot.solution
         failures = sum(not r["Solver success"] for r in snapshot.records)
@@ -131,16 +151,20 @@ def create_app(
     session : DashboardSession
         Session to display and control.
     parameter_values : ParameterValues, optional
-        Parameters used to draw the limits.
+        Parameters used to draw the limits, those of the session by default.
 
     Returns
     -------
     dash.Dash
         Application, to be started with ``run``.
     """
-    param = parameter_values or ParameterValues.lgm50_pack()
+    param = parameter_values or session.parameter_values
     app = Dash(__name__, title="BMS and MPC dashboard", update_title=None)
-    app.layout = lambda: make_layout(session.config, session.replay_path is not None)
+    app.layout = lambda: make_layout(
+        session.config,
+        session.replay_path is not None,
+        session.live_source is not None,
+    )
 
     @app.callback(
         Output("source", "children"),

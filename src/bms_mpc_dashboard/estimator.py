@@ -11,8 +11,6 @@ from bms_mpc_dashboard.parameters import ParameterValues
 # Order: SOC, RC1 voltage, RC2 voltage, temperature, resistance scale.
 PROCESS_NOISE = np.array([2e-6, 1e-4, 5e-5, 5e-3, 5e-4])
 INITIAL_DEVIATION = np.array([0.1, 1e-3, 1e-3, 0.5, 0.15])
-# Larger than the sensor noise, to leave room for model error.
-VOLTAGE_DEVIATION = 0.005
 TEMPERATURE_DEVIATION = 0.2
 
 
@@ -35,6 +33,8 @@ class CellEKF:
         Ambient temperature [K].
     dt : float
         Sampling time [s].
+    initial_soc_deviation : numpy.ndarray, optional
+        Standard deviation of the initial guess of each cell group.
     """
 
     def __init__(
@@ -44,22 +44,29 @@ class CellEKF:
         initial_temperatures: np.ndarray,
         ambient_temperature: float,
         dt: float = 1.0,
+        initial_soc_deviation: np.ndarray | None = None,
     ):
         self.n_series = parameter_values["Number of cells in series"]
         self.n_parallel = parameter_values["Number of cells in parallel"]
         self.ambient_temperature = ambient_temperature
-        self._update = self._build(TheveninModel(parameter_values), dt).map(
-            self.n_series
-        )
+        self._update = self._build(
+            TheveninModel(parameter_values),
+            dt,
+            parameter_values["Estimator voltage deviation [V]"],
+        ).map(self.n_series)
 
         self.mean = np.zeros((5, self.n_series))
         self.mean[0] = initial_soc
         self.mean[3] = initial_temperatures
         self.mean[4] = 1.0
         self._covariance = np.tile(np.diag(INITIAL_DEVIATION**2), self.n_series)
+        if initial_soc_deviation is not None:
+            self._covariance[0, ::5] = initial_soc_deviation**2
 
     @staticmethod
-    def _build(model: TheveninModel, dt: float) -> ca.Function:
+    def _build(
+        model: TheveninModel, dt: float, voltage_deviation: float
+    ) -> ca.Function:
         z = ca.MX.sym("z", model.n_states + 1)
         covariance = ca.MX.sym("P", z.numel(), z.numel())
         u = ca.MX.sym("u")
@@ -82,7 +89,7 @@ class CellEKF:
         z_prior, f_z = predict(z, u, ambient_temperature)
         p_prior = f_z @ covariance @ f_z.T + ca.diag(PROCESS_NOISE**2 * dt)
         y_prior, h_z = observe(z_prior, u, ambient_temperature)
-        noise = ca.diag([VOLTAGE_DEVIATION**2, TEMPERATURE_DEVIATION**2])
+        noise = ca.diag([voltage_deviation**2, TEMPERATURE_DEVIATION**2])
         innovation = y - y_prior
         gain = ca.solve(h_z @ p_prior @ h_z.T + noise, h_z @ p_prior).T
         z_post = z_prior + gain @ innovation

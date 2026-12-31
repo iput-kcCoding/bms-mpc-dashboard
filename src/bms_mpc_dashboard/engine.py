@@ -40,6 +40,8 @@ class ControlLoop:
         Controller settings.
     limits : OperatingLimits, optional
         Operating limits, which can be changed while the loop runs.
+    initial_soc_deviation : numpy.ndarray, optional
+        Standard deviation of the initial guess of each cell group.
 
     Attributes
     ----------
@@ -59,6 +61,7 @@ class ControlLoop:
         ambient_temperature: float,
         settings: MPCSettings | None = None,
         limits: OperatingLimits | None = None,
+        initial_soc_deviation: np.ndarray | None = None,
     ):
         self.parameter_values = parameter_values
         self.source = source
@@ -66,7 +69,7 @@ class ControlLoop:
         self.limits = limits or OperatingLimits()
         self.controller = PowerTrackingMPC(parameter_values, self.settings)
         self._limit_calculator = CurrentLimitCalculator(parameter_values)
-        self._samples_per_step = round(self.settings.dt / source.dt)
+        self.samples_per_step = round(self.settings.dt / source.dt)
         first = source.read()
         self.estimator = CellEKF(
             parameter_values,
@@ -74,6 +77,7 @@ class ControlLoop:
             first.cell_temperatures,
             ambient_temperature,
             source.dt,
+            initial_soc_deviation,
         )
         self._measurement = first
         self._previous_current = 0.0
@@ -178,11 +182,14 @@ class ControlLoop:
             command = 0.0
             balancing[:] = False
         currents = []
-        for _ in range(self._samples_per_step):
+        for _ in range(self.samples_per_step):
             self._measurement = source.advance(command, balancing)
             measured = self._measurement
             currents.append(measured.current)
-            bleed = param["Balancing current [A]"] * balancing * source.is_controllable
+            if measured.balancing is not None:
+                balancing = measured.balancing
+            is_bled = source.is_controllable or measured.balancing is not None
+            bleed = param["Balancing current [A]"] * balancing * is_bled
             estimator.update(
                 measured.current + bleed,
                 measured.cell_voltages,

@@ -5,6 +5,7 @@ import pytest
 
 from bms_mpc_dashboard.exceptions import ParameterError
 from bms_mpc_dashboard.model import TheveninModel
+from bms_mpc_dashboard.parameters import ParameterValues
 
 P = [300.0, 1.0, 1.0, 1.0]
 
@@ -16,8 +17,9 @@ def test_voltage_at_rest_is_open_circuit_voltage(param):
         assert float(output([soc, 0, 0, 300], 0, P)) == pytest.approx(ocv, abs=1e-6)
 
 
-def test_ocv_increases_with_soc(param):
-    output = TheveninModel(param).output_function()
+@pytest.mark.parametrize("cell", ["lgm50_pack", "lfp_pack"])
+def test_ocv_increases_with_soc(cell):
+    output = TheveninModel(getattr(ParameterValues, cell)()).output_function()
     soc = np.linspace(0, 1, 201)
     x = np.vstack([soc, 0 * soc, 0 * soc, 300 + 0 * soc])
     assert np.all(np.diff(output(x, 0, P).full()[0]) > 0)
