@@ -1,0 +1,10 @@
+{
+  "Template": "lfp",
+  "Number of cells in series": 8,
+  "Number of cells in parallel": 1,
+  "Cell capacity [A.h]": 80.0,
+  "Upper voltage cut-off [V]": 3.65,
+  "Lower voltage cut-off [V]": 2.5,
+  "Maximum cell charge current [A]": 40.0,
+  "Maximum cell discharge current [A]": 80.0
+}

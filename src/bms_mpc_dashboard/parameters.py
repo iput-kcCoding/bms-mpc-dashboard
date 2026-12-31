@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator, Mapping
 from importlib import resources
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -31,6 +33,8 @@ _LGM50_PACK = {
     "Number of cells in parallel": 20,
     "Balancing current [A]": 0.5,  # [A]
     "Balancing SOC threshold": 0.005,  # [A]
+    # One sensor index per cell, from 0. None spreads the sensors evenly.
+    "Temperature sensor of each cell": None,
     # Protection
     "Over-voltage trip [V]": 4.25,  # [1]
     "Under-voltage trip [V]": 2.4,  # [A], datasheet protection is 2.0 V
@@ -39,11 +43,44 @@ _LGM50_PACK = {
     "Voltage noise standard deviation [V]": 0.002,  # [A]
     "Current noise standard deviation [A]": 0.1,  # [A], pack current
     "Temperature noise standard deviation [K]": 0.1,  # [A]
+    # Larger than the sensor noise, to leave room for model error
+    "Estimator voltage deviation [V]": 0.005,  # [A]
     # Cell-to-cell spread
     "Capacity spread (relative standard deviation)": 0.01,  # [A]
     "Resistance spread (relative standard deviation)": 0.05,  # [A]
     "Initial SOC spread (standard deviation)": 0.008,  # [A]
 }
+
+# Sources: [4] PyBaMM "Prada2013" via scripts/identify_ecm.py, scaled with capacity,
+# [5] NXP UM12308 section 4.3.3, [A] assumption: replace with the cell datasheet.
+_LFP_REFERENCE_CAPACITY = 2.30345  # [4], [A.h]
+_LFP_PACK = _LGM50_PACK | {
+    "Cell capacity [A.h]": 80.0,  # [A]
+    "Lower voltage cut-off [V]": 2.5,  # [A], usual for LFP
+    "Upper voltage cut-off [V]": 3.65,  # [A], usual for LFP
+    "Maximum cell charge current [A]": 40.0,  # [A], 0.5C
+    "Maximum cell discharge current [A]": 80.0,  # [A], 1C
+    "Cell mass [kg]": 1.6,  # [A]
+    "Cell specific heat capacity [J.kg-1.K-1]": 1000.0,  # [A]
+    "Cell cooling conductance [W.K-1]": 0.4,  # [A]
+    "Number of cells in series": 8,
+    "Number of cells in parallel": 1,
+    # Mean at 3.3 V with 2 x 68 Ohm on EVBMA7X2YDT1, odd and even cells in turn.
+    "Balancing current [A]": 0.012,  # [5]
+    # Large, since a lasting error of a few mV is many percent of SOC on the plateau.
+    "Estimator voltage deviation [V]": 0.05,  # [A], tuned in simulation
+    "Over-voltage trip [V]": 3.75,  # [A]
+    "Under-voltage trip [V]": 2.3,  # [A]
+}
+
+
+def _read_tables(cell: str) -> dict[str, pd.DataFrame]:
+    data = resources.files("bms_mpc_dashboard") / "data"
+    tables = {}
+    for name, prefix in (("OCV table", "ocv"), ("RC table", "rc")):
+        with (data / f"{prefix}_{cell}.csv").open() as handle:
+            tables[name] = pd.read_csv(handle)
+    return tables
 
 
 class ParameterValues(Mapping):
@@ -62,15 +99,86 @@ class ParameterValues(Mapping):
     @classmethod
     def lgm50_pack(cls) -> ParameterValues:
         """Return the default 14s20p pack of LG M50 cells."""
-        data = resources.files("bms_mpc_dashboard") / "data"
-        tables = {}
-        for name, file in (
-            ("OCV table", "ocv_lgm50.csv"),
-            ("RC table", "rc_lgm50.csv"),
-        ):
-            with (data / file).open() as handle:
-                tables[name] = pd.read_csv(handle)
-        return cls(_LGM50_PACK | tables)
+        return cls(_LGM50_PACK | _read_tables("lgm50"))
+
+    @classmethod
+    def lfp_pack(cls, capacity: float = 80.0) -> ParameterValues:
+        """
+        Return a generic 8s1p LFP pack.
+
+        The tables describe the 2.3 A.h cell of the PyBaMM set ``Prada2013``. They are
+        scaled with capacity, so they only approximate a specific commercial cell.
+
+        Parameters
+        ----------
+        capacity : float, optional
+            Cell capacity [A.h].
+        """
+        param = cls(_LFP_PACK | _read_tables("lfp"))
+        ratio = capacity / _LFP_REFERENCE_CAPACITY
+        table = param["RC table"].copy()
+        for name in table:
+            if "resistance" in name:
+                table[name] /= ratio
+            elif "capacitance" in name:
+                table[name] *= ratio
+        relative = capacity / param["Cell capacity [A.h]"]
+        scaled = {
+            name: param[name] * relative
+            for name in (
+                "Maximum cell charge current [A]",
+                "Maximum cell discharge current [A]",
+                "Cell mass [kg]",
+            )
+        }
+        param.update(scaled | {"Cell capacity [A.h]": capacity, "RC table": table})
+        return param
+
+    @classmethod
+    def from_file(cls, path: str | Path) -> ParameterValues:
+        """
+        Read a pack from a JSON file.
+
+        The key ``Template`` is "lgm50" or "lfp". All other keys are parameter names
+        that replace the value of the template. ``OCV table`` and ``RC table`` are paths
+        of CSV files relative to the JSON file. An LFP capacity rescales the template.
+
+        Parameters
+        ----------
+        path : str or pathlib.Path
+            Path of the JSON file.
+
+        Raises
+        ------
+        ParameterError
+            If the file cannot be read or has an unknown name.
+        """
+        path = Path(path)
+        try:
+            values = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise ParameterError(f"Cannot read '{path}': {error}") from error
+        if not isinstance(values, dict):
+            raise ParameterError(f"'{path.name}' must hold one JSON object")
+        template = values.pop("Template", None)
+        if template == "lgm50":
+            param = cls.lgm50_pack()
+        elif template == "lfp":
+            param = cls.lfp_pack(float(values.get("Cell capacity [A.h]", 80.0)))
+        else:
+            raise ParameterError(f"'Template' in '{path.name}' must be lgm50 or lfp")
+        for name in ("OCV table", "RC table"):
+            if name in values:
+                try:
+                    table = pd.read_csv(path.parent / values[name])
+                except (OSError, ValueError) as error:
+                    raise ParameterError(f"Cannot read the {name}: {error}") from error
+                missing = set(param[name]) - set(table) - {"Fit RMSE [mV]"}
+                if missing:
+                    raise ParameterError(f"The {name} needs {sorted(missing)}")
+                values[name] = table
+        param.update(values)
+        return param
 
     def __getitem__(self, name: str):
         if name not in self._values:

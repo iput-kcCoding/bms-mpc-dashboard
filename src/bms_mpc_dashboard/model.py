@@ -119,12 +119,15 @@ class TheveninModel:
 
     def _ocv_spline(self) -> ca.Function:
         table = self.parameter_values["OCV table"]
-        return ca.interpolant(
-            "ocv",
-            "bspline",
-            [table["SOC"].to_numpy()],
-            table["Open-circuit voltage [V]"].to_numpy(),
-        )
+        soc = table["SOC"].to_numpy()
+        voltage = table["Open-circuit voltage [V]"].to_numpy()
+        spline = ca.interpolant("ocv", "bspline", [soc], voltage)
+        grid = np.linspace(0, 1, 201)
+        if np.any(np.diff(spline(grid).full().ravel()) < 0):
+            # The steep ends of an LFP curve make a cubic spline overshoot.
+            resampled = PchipInterpolator(soc, voltage)(grid)
+            spline = ca.interpolant("ocv", "bspline", [grid], resampled)
+        return spline
 
     def _rc_spline(self, name: str) -> ca.Function:
         # Resampling a monotone interpolant keeps the smooth spline from overshooting.

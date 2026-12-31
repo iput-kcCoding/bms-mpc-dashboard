@@ -1,7 +1,8 @@
 """
 Identify a 2RC Thevenin model from virtual pulse tests on the PyBaMM DFN model.
 
-The test cell is the LG M50 parameter set "Chen2020". For each state of charge the
+The test cell is the LG M50 parameter set "Chen2020", or the 2.3 A.h LFP cell of the set
+"Prada2013" with ``--cell lfp``. For each state of charge the
 script applies one discharge pulse, lets the cell relax, and fits R0, R1, C1, R2 and
 C2 to the simulated voltage. PyBaMM is needed only for this script.
 """
@@ -26,6 +27,12 @@ SOC_GRID = np.array(
 )
 
 
+CELLS = {"lgm50": "Chen2020", "lfp": "Prada2013"}
+# Order R0, R1, tau1, R2, tau2. The flat LFP curve leaves the slow pair undetermined,
+# so the time constants are kept within the length of the test.
+LFP_BOUNDS = np.log([[1e-3, 1e-4, 1.0, 1e-4, 60.0], [0.5, 0.5, 60.0, 0.5, 900.0]])
+
+
 def overpotential(theta: np.ndarray, time: np.ndarray, current: float) -> np.ndarray:
     """Return the 2RC overpotential [V] for a pulse followed by a rest."""
     r0, r1, tau1, r2, tau2 = np.exp(theta)
@@ -37,7 +44,9 @@ def overpotential(theta: np.ndarray, time: np.ndarray, current: float) -> np.nda
     return result
 
 
-def identify(c_rate: float) -> tuple[pd.DataFrame, pd.DataFrame, float]:
+def identify(
+    c_rate: float, parameter_set: str = "Chen2020"
+) -> tuple[pd.DataFrame, pd.DataFrame, float]:
     """
     Run the virtual tests and fit the model.
 
@@ -45,13 +54,16 @@ def identify(c_rate: float) -> tuple[pd.DataFrame, pd.DataFrame, float]:
     ----------
     c_rate : float
         Amplitude of the discharge pulse as a C-rate.
+    parameter_set : str, optional
+        Name of the PyBaMM parameter set.
 
     Returns
     -------
     tuple
         Open-circuit voltage table, RC parameter table and capacity [A.h].
     """
-    values = pybamm.ParameterValues("Chen2020")
+    is_lfp = parameter_set == CELLS["lfp"]
+    values = pybamm.ParameterValues(parameter_set)
     param = pybamm.LithiumIonParameters()
     solver = pybamm.lithium_ion.ElectrodeSOHSolver(values)
     x_0, x_100, y_100, y_0 = (float(v) for v in solver.get_min_max_stoichiometries())
@@ -68,6 +80,8 @@ def identify(c_rate: float) -> tuple[pd.DataFrame, pd.DataFrame, float]:
     soc_ocv = np.concatenate(
         [np.linspace(0, 0.1, 11), np.linspace(0.125, 0.95, 34), [0.975, 1.0]]
     )
+    if is_lfp:
+        soc_ocv = np.union1d(soc_ocv.round(4), np.linspace(0.95, 1, 11).round(4))
     ocv_table = pd.DataFrame({"SOC": soc_ocv, "Open-circuit voltage [V]": ocv(soc_ocv)})
 
     current = c_rate * values["Nominal cell capacity [A.h]"]
@@ -81,6 +95,7 @@ def identify(c_rate: float) -> tuple[pd.DataFrame, pd.DataFrame, float]:
         period="2 s",
     )
     rows = []
+    bounds = LFP_BOUNDS if is_lfp else (-np.inf, np.inf)
     theta = np.log([0.02, 0.01, 10.0, 0.01, 150.0])
     for soc in SOC_GRID[::-1]:
         simulation = pybamm.Simulation(
@@ -101,6 +116,7 @@ def identify(c_rate: float) -> tuple[pd.DataFrame, pd.DataFrame, float]:
             ),
             theta,
             x_scale="jac",
+            bounds=bounds,
         )
         theta = fit.x
         r0, r1, tau1, r2, tau2 = np.exp(theta)
@@ -123,13 +139,18 @@ def main() -> None:
     default = Path(__file__).parents[1] / "src" / "bms_mpc_dashboard" / "data"
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--c-rate", type=float, default=0.5)
+    parser.add_argument("--cell", choices=list(CELLS), default="lgm50")
     parser.add_argument("--output", type=Path, default=default)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
 
-    ocv_table, rc_table, capacity = identify(args.c_rate)
-    ocv_table.to_csv(args.output / "ocv_lgm50.csv", index=False, float_format="%.8g")
-    rc_table.to_csv(args.output / "rc_lgm50.csv", index=False, float_format="%.8g")
+    ocv_table, rc_table, capacity = identify(args.c_rate, CELLS[args.cell])
+    ocv_table.to_csv(
+        args.output / f"ocv_{args.cell}.csv", index=False, float_format="%.8g"
+    )
+    rc_table.to_csv(
+        args.output / f"rc_{args.cell}.csv", index=False, float_format="%.8g"
+    )
     logger.info("Capacity between voltage limits: %.5f A.h", capacity)
 
 
