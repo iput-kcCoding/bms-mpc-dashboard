@@ -7,6 +7,7 @@ stored in ``tools/data`` and are only simulated again when a file is missing.
 
 from __future__ import annotations
 
+import itertools
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -14,15 +15,24 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+
+from bms_mpc_dashboard.can_protocol import encode_scan
+from bms_mpc_dashboard.engine import ControlLoop
+from bms_mpc_dashboard.live import CANSettings, CANSource
 from bms_mpc_dashboard.parameters import ParameterValues
 from bms_mpc_dashboard.scenarios import SCENARIOS
 from bms_mpc_dashboard.session import DashboardSession, SessionConfig
+from bms_mpc_dashboard.sources import initial_soc_deviation, initial_soc_from_voltage
+from bms_mpc_dashboard.virtual_device import VirtualDevice
 
 ROOT = Path(__file__).parents[1]
 DATA = ROOT / "tools" / "data"
 FIGURES = ROOT / "figures"
 BLUE, ORANGE, AQUA, GREY = "#257de0", "#f47230", "#00a888", "#666666"
 WIDTH = 6.3
+LIVE_SOC = (30, 60, 80, 90)
+LIVE_SEEDS = range(4)
+LIVE_MINUTES = 25
 
 mpl.rcParams.update(
     {
@@ -51,6 +61,46 @@ def simulate(name: str) -> None:
     while session.loop.time < SCENARIOS[name].duration:
         session.loop.step()
     session.to_dataframe().to_csv(DATA / f"{name}.csv", index=False)
+
+
+def simulate_live(soc: int, seed: int) -> None:
+    """Store the SOC of the LFP pack as seen through the CAN protocol, in percent."""
+    param = ParameterValues.lfp_pack()
+    settings = CANSettings("virtual", f"manual-{soc}-{seed}")
+    device = VirtualDevice(settings, param, initial_soc=soc / 100, seed=seed)
+    source = CANSource(settings)
+
+    def feed(duration: float) -> None:
+        # Bypass the bus, so that the run is faster than real time.
+        for _ in range(round(duration / device.plant.dt)):
+            for offset, data in encode_scan(device.next_scan()):
+                source.process(offset, data)
+
+    feed(device.plant.dt)
+    first = source.read()
+    guess = initial_soc_from_voltage(param, first)
+    deviation = initial_soc_deviation(param, guess)
+    loop = ControlLoop(param, source, guess, 305.15, initial_soc_deviation=deviation)
+    rows = [(0.0, *guess, *deviation, *device.plant.soc, True)]
+    for _ in range(LIVE_MINUTES * 6):
+        feed(loop.settings.dt)
+        record = loop.step()
+        rows.append(
+            (
+                record["Time [s]"],
+                *record["SOC estimates"],
+                *record["SOC deviations"],
+                *device.plant.soc,
+                record["Solver success"],
+            )
+        )
+    source.close()
+    cells = range(1, len(guess) + 1)
+    names = [
+        f"Cell {i} {kind}" for kind in ("estimate", "deviation", "true") for i in cells
+    ]
+    table = pd.DataFrame(rows, columns=["Time [s]", *names, "Solver success"])
+    table.to_csv(DATA / f"live_{soc}_{seed}.csv", index=False)
 
 
 def save(figure: plt.Figure, name: str) -> None:
@@ -88,9 +138,16 @@ def plot_parameters() -> None:
         ("RC2 resistance [Ohm]", "$R_2$", AQUA, "^"),
     ):
         axes[1].plot(
-            100 * rc["SOC"], 1e3 * rc[name], color=color, marker=marker, ms=4, label=label
+            100 * rc["SOC"],
+            1e3 * rc[name],
+            color=color,
+            marker=marker,
+            ms=4,
+            label=label,
         )
-    axes[1].set(xlabel="SOC [%]", ylabel="Resistance at 25 °C [m$\\Omega$]", ylim=(0, None))
+    axes[1].set(
+        xlabel="SOC [%]", ylabel="Resistance at 25 °C [m$\\Omega$]", ylim=(0, None)
+    )
     axes[1].legend(ncols=3, loc="upper right")
     save(figure, "parameters")
 
@@ -168,7 +225,12 @@ def plot_convergence() -> None:
     truth = 100 * data.filter(like="true SOC").mean(axis=1)
     figure, axis = plt.subplots(figsize=(WIDTH, 2.3), layout="constrained")
     axis.fill_between(
-        time, estimate - deviation, estimate + deviation, color=BLUE, alpha=0.15, lw=0,
+        time,
+        estimate - deviation,
+        estimate + deviation,
+        color=BLUE,
+        alpha=0.15,
+        lw=0,
         label="±2σ",
     )
     axis.plot(time, truth, color=ORANGE, label="Simulated truth")
@@ -188,12 +250,89 @@ def plot_solver() -> None:
     ):
         times = 1e3 * np.sort(pd.read_csv(DATA / f"{name}.csv")["Solve time [s]"])
         share = 100 * np.arange(1, len(times) + 1) / len(times)
-        axis.step(times, share, color=color, ls=style, label=scenario.label, where="post")
+        axis.step(
+            times, share, color=color, ls=style, label=scenario.label, where="post"
+        )
     axis.set(xlabel="Solve time [ms]", ylabel="Share of steps [%]", xscale="log")
     axis.set_xticks([20, 50, 100, 200, 500], ["20", "50", "100", "200", "500"])
     axis.minorticks_off()
     axis.legend(loc="lower right")
     save(figure, "solve_time")
+
+
+def plot_ocv() -> None:
+    """Open-circuit voltage of both templates on the same scale."""
+    figure, axes = plt.subplots(
+        1, 2, figsize=(WIDTH, 2.4), sharex=True, layout="constrained"
+    )
+    for axis, param, title in (
+        (axes[0], ParameterValues.lgm50_pack(), "LG M50 (NMC)"),
+        (axes[1], ParameterValues.lfp_pack(), "Generic LFP"),
+    ):
+        table = param["OCV table"]
+        voltage = table["Open-circuit voltage [V]"]
+        axis.plot(100 * table["SOC"], voltage, color=BLUE)
+        middle = np.interp(0.6, table["SOC"], voltage)
+        axis.set_title(title, loc="left", fontsize=9, fontweight="bold")
+        axis.set(xlabel="SOC [%]", ylim=(middle - 0.5, middle + 0.5))
+    axes[0].set_ylabel("Open-circuit voltage [V]")
+    save(figure, "ocv_templates")
+
+
+def read_live(soc: int, seed: int) -> tuple:
+    """Return time [min], estimate, deviation and truth [%], and the failed solves."""
+    data = pd.read_csv(DATA / f"live_{soc}_{seed}.csv")
+    values = (
+        100 * data.filter(like=kind).to_numpy()
+        for kind in ("estimate", "deviation", "true")
+    )
+    return data["Time [s]"] / 60, *values, int((~data["Solver success"]).sum())
+
+
+def print_live() -> None:
+    """Print the range over all seeds for the table of the validation chapter."""
+    for soc in LIVE_SOC:
+        rows = []
+        for seed in LIVE_SEEDS:
+            _, estimate, deviation, truth, n_failed = read_live(soc, seed)
+            error = np.abs(estimate - truth)
+            worst = error[-1].argmax()
+            rows.append(
+                (error[0].max(), error[-1, worst], 2 * deviation[-1, worst], n_failed)
+            )
+        low, high = np.min(rows, axis=0), np.max(rows, axis=0)
+        ranges = [f"{a:.1f} to {b:.1f}" for a, b in zip(low, high, strict=True)]
+        print(f"{soc}%: initial, final, 2 sigma, failed solves:", ", ".join(ranges))
+
+
+def plot_live() -> None:
+    """SOC of the worst cell in live mode, for several initial values."""
+    figure, axes = plt.subplots(
+        2, 2, figsize=(WIDTH, 4.0), sharex=True, layout="constrained"
+    )
+    for axis, soc in zip(axes.flat, LIVE_SOC, strict=True):
+        time, estimate, deviation, truth, _ = read_live(soc, 0)
+        worst = int(np.abs(estimate[-1] - truth[-1]).argmax())
+        center, band = estimate[:, worst], 2 * deviation[:, worst]
+        axis.fill_between(
+            time,
+            center - band,
+            center + band,
+            color=BLUE,
+            alpha=0.15,
+            lw=0,
+            label="±2σ",
+        )
+        axis.plot(time, truth[:, worst], color=ORANGE, label="Simulated truth")
+        axis.plot(time, center, color=BLUE, label="EKF estimate")
+        axis.set_title(f"Start at {soc}%", loc="left", fontsize=9, fontweight="bold")
+        axis.set(xlim=(0, LIVE_MINUTES), ylim=(0, 60) if soc < 40 else (40, 100))
+    axes[0, 0].legend(fontsize=8, loc="upper right", ncols=2)
+    for axis in axes[:, 0]:
+        axis.set_ylabel("SOC of the worst cell [%]")
+    for axis in axes[1]:
+        axis.set_xlabel("Time [min]")
+    save(figure, "live_soc")
 
 
 def main() -> None:
@@ -203,12 +342,18 @@ def main() -> None:
     missing = [name for name in SCENARIOS if not (DATA / f"{name}.csv").exists()]
     with ProcessPoolExecutor(3) as executor:
         list(executor.map(simulate, missing))
+        for soc, seed in itertools.product(LIVE_SOC, LIVE_SEEDS):
+            if not (DATA / f"live_{soc}_{seed}.csv").exists():
+                executor.submit(simulate_live, soc, seed)
     plot_parameters()
     plot_requests()
     for name in SCENARIOS:
         plot_run(name)
     plot_convergence()
     plot_solver()
+    plot_ocv()
+    plot_live()
+    print_live()
 
 
 if __name__ == "__main__":

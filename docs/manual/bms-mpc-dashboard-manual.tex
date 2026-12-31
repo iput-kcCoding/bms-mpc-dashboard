@@ -2,6 +2,7 @@
 \documentclass[10pt,twoside,openany]{report}
 \newcommand{\manualtitle}{BMS and MPC Dashboard Manual}
 \newcommand{\manualrelease}{0.1.0}
+\newcommand{\manualcommit}{b7f6f87}% code that this manual describes
 \newcommand{\manualauthor}{Iput Kasiyanto}
 \newcommand{\manualdate}{December 31, 2026}
 \input{preamble}
@@ -12,7 +13,7 @@
   \sffamily\raggedleft
   \rule{\textwidth}{1pt}\par\vspace{1.2cm}
   {\Huge\bfseries \manualtitle\par}\vspace{0.4cm}
-  {\LARGE\bfseries\itshape Release \manualrelease\par}
+  {\LARGE\bfseries\itshape Development version after release \manualrelease\par}
   \vspace{2.2cm}
   \begin{center}
     \screenshot[0.86\textwidth]{fault_temperature.png}
@@ -46,16 +47,17 @@ BSD 3-Clause License. See the file \code{LICENSE} of the software.
 
 \input{chapters/01_user_guide}
 \input{chapters/02_theory}
-\input{chapters/03_customisation}
-\input{chapters/04_validation}
+\input{chapters/03_live_hardware}
+\input{chapters/04_customisation}
+\input{chapters/05_validation}
 \chapter{API documentation}
 \label{ch:api}
 This chapter lists the public classes and functions. It is generated from the docstrings
-of release \manualrelease{} by \code{tools/make\_api.py}. Units follow the convention of
+of commit \code{\manualcommit} by \code{tools/make\_api.py}. Units follow the convention of
 Section~\ref{sec:conventions}: current and power are positive on discharge.
-\input{chapters/05_api_generated}
+\input{chapters/06_api_generated}
 \appendix
-\input{chapters/06_appendix}
+\input{chapters/07_appendix}
 
 \clearpage
 \phantomsection

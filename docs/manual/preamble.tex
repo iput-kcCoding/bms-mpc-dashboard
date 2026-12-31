@@ -51,7 +51,7 @@
 \setcounter{tocdepth}{2}
 
 % ---------- Header and footer ----------
-\newcommand{\headtext}{\sffamily\bfseries\small\manualtitle, Release \manualrelease}
+\newcommand{\headtext}{\sffamily\bfseries\small\manualtitle, after release \manualrelease}
 \renewcommand{\chaptermark}[1]{\markboth{Chapter \thechapter.\enspace #1}{Chapter \thechapter.\enspace #1}}
 \renewcommand{\sectionmark}[1]{\markright{\thesection.\enspace #1}}
 \pagestyle{fancy}
@@ -93,6 +93,7 @@
   keywordstyle=\color{InnerLink}\bfseries, commentstyle=\color{OuterLink},
   stringstyle=\color[rgb]{0.60,0.25,0.15}}
 \lstdefinestyle{py}{language=Python}
+\lstdefinestyle{c}{language=C,morekeywords={bool,uint8_t,uint32_t,bms_scan_t}}
 \lstdefinestyle{sh}{language={},commentstyle=\color{OuterLink},morecomment=[l]{\#}}
 \newcommand{\code}[1]{\texttt{#1}}
 \newcommand{\key}[1]{\textsf{\textbf{#1}}}% label of a control in the dashboard

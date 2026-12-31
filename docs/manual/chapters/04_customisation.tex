@@ -1,0 +1,257 @@
+\chapter{Customisation}
+\label{ch:custom}
+
+This chapter addresses users with basic knowledge of Python. The examples are also stored
+in the folder \code{examples} of this manual. Figure~\ref{fig:extend} shows where to begin.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=5mm and 16mm]
+  \node[decision] (q) {What should\\change?};
+  \node[accent,right=20mm of q,yshift=21mm,minimum width=42mm] (a) {Number of cells, cooling};
+  \node[accent,below=of a,minimum width=42mm] (b) {Load profile};
+  \node[accent,below=of b,minimum width=42mm] (c) {Cell type};
+  \node[accent,below=of c,minimum width=42mm] (d) {Other hardware};
+  \foreach \n/\s in {a/pack,b/scenario,c/identify,d/hardware}{
+    \draw[flow] (q.east) -- ++(8mm,0) |- (\n.west);
+    \node[lab,right=5mm of \n] {Section~\ref{sec:\s}};}
+\end{tikzpicture}
+\caption{Entry points for customisation.}
+\label{fig:extend}
+\end{figure}
+
+\section{Run without the web page}
+\label{sec:headless}
+
+A simulation can run in a script, for example to compare many settings:
+
+\lstinputlisting[style=py]{examples/headless.py}
+
+The output is:
+
+\begin{lstlisting}[style=sh]
+SOC 25.2%
+Current -67.9 A
+\end{lstlisting}
+
+\section{Change the pack}
+\label{sec:pack}
+
+\subsection{Pack file}
+\label{sec:packfile}
+
+A pack is described in a file in JSON format. No programming is required:
+
+\begin{lstlisting}[style=sh]
+{
+  "Template": "lfp",
+  "Number of cells in series": 8,
+  "Number of cells in parallel": 1,
+  "Cell capacity [A.h]": 80.0,
+  "Upper voltage cut-off [V]": 3.65,
+  "Lower voltage cut-off [V]": 2.5,
+  "Maximum cell charge current [A]": 40.0,
+  "Maximum cell discharge current [A]": 80.0
+}
+\end{lstlisting}
+
+\begin{lstlisting}[style=sh]
+bms-mpc-dashboard --pack examples/lfp_8s_80ah.json
+\end{lstlisting}
+
+The file \code{examples/lfp\_26s\_emulator.json} describes a pack with 26 cells. The option can be combined with a scenario, a replay or live data.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=5mm and 14mm]
+  \node[accent,minimum width=42mm] (t) {Template\\\footnotesize \code{lgm50} or \code{lfp}};
+  \node[warm,below=of t,minimum width=42mm] (v) {Your values\\\footnotesize any name of \code{parameters.py}};
+  \node[warm,below=of v,minimum width=42mm] (c) {Your tables (optional)\\\footnotesize OCV and RC as CSV};
+  \node[block,right=of v,minimum width=34mm] (m) {Your values replace\\those of the template};
+  \node[green,right=of m] (d) {Parameters\\of the pack};
+  \draw[flow] (t.east) -| (m.north); \draw[flow] (v) -- (m); \draw[flow] (c.east) -| (m.south);
+  \draw[flow] (m) -- (d);
+\end{tikzpicture}
+\caption{Content of a pack file.}
+\label{fig:packfile}
+\end{figure}
+
+\begin{manualtable}{P{0.42\textwidth}L}{Frequently used keys of a pack file.}{tab:packkeys}
+\thead Key & \sffamily Meaning \\ \midrule
+\code{Template} & Required: \code{lgm50} or \code{lfp} \\
+\code{Number of cells in series} & Number of cell groups \\
+\code{Number of cells in parallel} & Cells in each group \\
+\code{Cell capacity [A.h]} & For \code{lfp}, this also scales resistances, capacitances, current limits and mass \\
+\code{Upper voltage cut-off [V]}, \code{Lower voltage cut-off [V]} & Voltage limits of the MPC \\
+\code{Maximum cell charge current [A]}, \code{Maximum cell discharge current [A]} & Current limits per cell, both positive \\
+\code{Temperature sensor of each cell} & List of sensor indices from 0, for live data only \\
+\code{OCV table}, \code{RC table} & Paths of CSV files, relative to the pack file (Section~\ref{sec:identify}) \\
+\end{manualtable}
+
+A misspelled name causes an error message, so that it cannot remain unnoticed.
+
+\begin{note}
+The scenarios request a fixed power in watts, which suits the default pack of 5.4\,kWh. A
+smaller pack is loaded more heavily by the same scenario, and the MPC then limits the power.
+\end{note}
+
+\subsection{Generic LFP template}
+\label{sec:lfp}
+
+The template \code{lfp} is a starting point, \textbf{not a model of a commercial cell}. Its
+tables were identified from the 2.3\,A\,h cell of the PyBaMM parameter set \code{Prada2013}
+\cite{prada2013} and are scaled with the capacity.
+
+\begin{manualtable}{P{0.42\textwidth}P{0.24\textwidth}L}{Values of the LFP template for the default capacity.}{tab:lfp}
+\thead Parameter & \sffamily Value & \sffamily Origin \\ \midrule
+Pack & 8s1p & Example \\
+Capacity & 80\,A\,h per cell & \textbf{Assumption} \\
+Voltage limits & 2.5 and 3.65\,V & \textbf{Assumption}, usual for LFP \\
+Maximum charge and discharge current & 40\,A (0.5C) and 80\,A (1C) & \textbf{Assumption} \\
+Mass and heat capacity & 1.6\,kg, 1000\,J\,kg$^{-1}$\,K$^{-1}$ & \textbf{Assumption} \\
+Cooling conductance & 0.4\,W\,K$^{-1}$ & \textbf{Assumption} \\
+Balancing current & 12\,mA & Calculated for the resistors of the EVBMA7X2YDT1 \cite{um12308} \\
+\end{manualtable}
+
+Replace these values by those of the datasheet, and the tables by measured ones, before
+drawing conclusions about a real pack.
+
+\subsection{Pack in a script}
+
+The same parameters can be changed in Python. The following script starts the dashboard with
+a 16s10p pack and better cooling:
+
+\lstinputlisting[style=py]{examples/custom_pack.py}
+
+A misspelled name causes a \code{ParameterError}. All names are listed in
+\code{parameters.py}.
+
+\section{Add a scenario}
+\label{sec:scenario}
+
+A scenario is a function that returns the requested power in watts for given times in
+seconds. Positive values discharge the pack.
+
+\lstinputlisting[style=py]{examples/custom_scenario.py}
+
+The new scenario appears in the menu of the dashboard.
+
+\section{Change the MPC}
+\label{sec:settings}
+
+Horizon, sample time and weights are fields of \code{MPCSettings}
+(Section~\ref{sec:api-controller}). The dashboard uses the default values. Pass other
+values to \code{ControlLoop}:
+
+\begin{lstlisting}[style=py]
+from bms_mpc_dashboard.controller import MPCSettings
+
+settings = MPCSettings(horizon=60, dt=5.0, rate_weight=1.0)
+\end{lstlisting}
+
+\begin{manualtable}{P{0.25\textwidth}LL}{Effect of the settings.}{tab:tuning}
+\thead Setting & \sffamily Larger value & \sffamily Smaller value \\ \midrule
+\code{horizon} & Looks further ahead, longer solve time & Faster, but reacts later \\
+\code{dt} & Fewer calculations, coarser control & Finer control, shorter horizon in seconds \\
+\code{rate\_weight} & Smoother current & Faster reaction to the request \\
+\code{slack\_weight} & Limits are enforced more strictly & Limits may be exceeded slightly \\
+\end{manualtable}
+
+\begin{warningbox}
+The option \code{solver="sqpmethod"} is intended for the comparison of single solutions. In
+closed-loop tests it sometimes failed or required several seconds.
+\end{warningbox}
+
+\section{Use another cell}
+\label{sec:identify}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=9mm]
+  \node[warm] (a) {Pulse test\\\footnotesize measured or PyBaMM};
+  \node[accent,right=of a] (b) {Fit $R_0$, $R_1$, $C_1$,\\$R_2$, $C_2$ for each SOC};
+  \node[accent,right=of b] (c) {Two tables\\\footnotesize \code{ocv\_*.csv}, \code{rc\_*.csv}};
+  \node[green,right=of c] (d) {Dashboard};
+  \draw[flow] (a) -- (b); \draw[flow] (b) -- (c); \draw[flow] (c) -- (d);
+\end{tikzpicture}
+\caption{From a pulse test to the parameters of the dashboard.}
+\label{fig:identify}
+\end{figure}
+
+The default tables are created by a virtual pulse test with the Doyle--Fuller--Newman (DFN)
+model of PyBaMM: a discharge pulse of 0.5C for 180~s followed by 900~s of rest, at 13 values
+of SOC.
+
+\begin{lstlisting}[style=sh]
+pip install -e ".[identification]"
+python scripts/identify_ecm.py
+\end{lstlisting}
+
+The options \code{-{}-cell lfp -{}-c-rate 0.2} repeat the identification of the LFP template
+with a pulse of 0.2C. The script writes to the
+folder of the program, unless \code{-{}-output} names another one.
+
+For another cell:
+
+\begin{enumerate}
+  \item Replace the parameter set in \code{scripts/identify\_ecm.py}, or fit your own pulse
+    measurements and write two tables with the columns of Table~\ref{tab:tables}.
+  \item Name both files in a pack file with the keys \code{OCV table} and \code{RC table}.
+  \item Add capacity, voltage limits, current limits, mass and thermal values from the
+    datasheet of the cell.
+\end{enumerate}
+
+\begin{manualtable}{P{0.16\textwidth}L}{Columns of the cell tables.}{tab:tables}
+\thead Table & \sffamily Columns \\ \midrule
+OCV table & \code{SOC} (0 to 1, increasing), \code{Open-circuit voltage [V]} \\
+RC table & \code{SOC}, \code{Ohmic resistance [Ohm]}, \code{RC1 resistance [Ohm]}, \code{RC1 capacitance [F]}, \code{RC2 resistance [Ohm]}, \code{RC2 capacitance [F]} \\
+\end{manualtable}
+
+\begin{note}
+Cells of type LFP have a very flat open-circuit voltage curve, so that the SOC has little
+influence on the voltage. Sections~\ref{sec:live-lfp} and~\ref{sec:live-validation} show the
+consequences. Hysteresis is not modelled.
+\end{note}
+
+\section{Connect other hardware}
+\label{sec:hardware}
+
+A BMS with a CAN bus does not require programming in Python (Chapter~\ref{ch:live}). For any
+other connection, write a data source. The class \code{DataSource} defines the interface:
+\code{read} returns the latest measurement, \code{advance} waits for the next one, and \code{requested\_power} returns the request for the coming steps.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=6mm and 14mm]
+  \node[accent,minimum height=25mm,minimum width=30mm] (loop) {Control loop};
+  \node[block,right=of loop,minimum height=25mm,minimum width=30mm] (ds) {\code{DataSource}\\\footnotesize interface};
+  \node[green,right=18mm of ds,yshift=11mm,minimum width=44mm] (s) {\code{SimulatedSource}};
+  \node[green,right=18mm of ds,minimum width=44mm] (r) {\code{CSVReplaySource}};
+  \node[warm,right=18mm of ds,yshift=-11mm,minimum width=44mm] (h) {Your driver};
+  \node[green,right=18mm of ds,yshift=22mm,minimum width=44mm] (c) {\code{CANSource}};
+  \draw[flow,<->] (loop) -- (ds);
+  \foreach \n in {c,s,r,h} \draw[flow,<->] (ds.east) -- (\n.west);
+\end{tikzpicture}
+\caption[{Data sources}]{Data sources. Green sources are included; the orange source is written by the
+user.}
+\label{fig:sources}
+\end{figure}
+
+The following skeleton connects a driver in advisory mode. The driver object must provide
+\code{read()} and \code{wait\_for\_next\_sample()}.
+
+\lstinputlisting[style=py]{examples/live_source.py}
+
+Call \code{loop.step()} repeatedly. Each call processes ten samples and returns the results
+as a dictionary.
+
+\begin{note}
+\code{DashboardSession} creates only the included sources. To display another live
+source on the web page, extend the method \code{\_create\_loop} in \code{session.py}. The
+skeleton was tested with a dummy driver only.
+\end{note}
+
+\begin{warningbox}
+Begin with \code{is\_controllable = False}. In this mode the program observes and proposes a
+current, but it does not control the pack.
+\end{warningbox}

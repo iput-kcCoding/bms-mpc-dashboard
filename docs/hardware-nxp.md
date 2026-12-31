@@ -91,16 +91,17 @@ The open-circuit voltage of LFP is almost flat between about 45 and 70% SOC, whe
 about 7% SOC. Simulations of 25 minutes with the virtual device (8 cells, 2 mV noise, start from
 the first voltage):
 
-| True initial SOC | Initial error | Error at the end | Reported 2σ at the end |
-|---|---|---|---|
-| 30% | 1.0% | 0.1% | 0.6% |
-| 60% | 13.2% | 8.3% | 5.8% |
-| 80% | 17.1% | 0.2% | 1.0% |
-| 90% | 9.0% | 7.3% | 6.3% |
+| True initial SOC | Initial error | Error at the end | Reported 2σ at the end | Failed solves of 150 |
+|---|---|---|---|---|
+| 30% | 1.0 to 1.7% | 0.1% | 0.6 to 0.8% | 0 |
+| 60% | 13.2 to 15.4% | 7.9 to 10.3% | 2.4 to 3.7% | 0 |
+| 80% | 16.5 to 18.1% | 0.2 to 0.3% | 0.8 to 1.7% | 1 |
+| 90% | 7.0 to 9.0% | 4.0 to 7.2% | 1.8 to 4.1% | 2 to 6 |
 
-Errors are those of the worst cell. The filter does not model hysteresis, so a real LFP cell will
-probably do worse. When the estimate starts outside the SOC window, the MPC can fail for some
-steps (at most 5 of 150 in these runs); the dashboard then uses the clipped request.
+Errors are those of the worst cell, as the range over four sets of cell spread and noise
+(`docs/manual/tools/make_figures.py` repeats the runs). After a start at 60 or 90% the true SOC
+lies outside the reported band in 7 of 8 runs. The filter does not model hysteresis, so a real LFP cell will
+probably do worse. When a solve fails, the dashboard uses the clipped request.
 
 ## Protocol, version 1
 

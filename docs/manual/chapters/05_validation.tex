@@ -9,6 +9,11 @@ following command repeats them:
 python scripts/validate.py
 \end{lstlisting}
 
+The results of the three scenarios were calculated with release 0.1.0. For the boat trip and
+the fast charge, the first 150 control steps were repeated with commit \code{\manualcommit}:
+currents, voltages and SOC estimates are identical. Section~\ref{sec:live-validation} was
+added for the live mode.
+
 \section{Results of the scenarios}
 
 \begin{manualtable}{P{0.19\textwidth}P{0.17\textwidth}P{0.15\textwidth}P{0.18\textwidth}L}{Closed-loop results with default settings. SOC errors exclude the first 10 minutes.}{tab:results}
@@ -96,6 +101,40 @@ Rate weight 1 instead of 0.1 & 1.295\,kWh & 96\,ms \\
 The delivered energy hardly depends on these settings in this case. The solve times are only
 roughly comparable, because two cases were calculated at the same time.
 
+\section{Live mode with LFP cells}
+\label{sec:live-validation}
+
+The virtual device of Section~\ref{sec:live-demo} was observed for 25 minutes with the pack of
+eight LFP cells. Its scans passed through the encoder and decoder of the CAN protocol. Every
+case was repeated with four sets of random cell spread and sensor noise (2\,mV). The script
+\code{docs/manual/tools/make\_figures.py} repeats the calculation.
+
+\begin{manualtable}{P{0.16\textwidth}LLLL}{SOC error of the worst cell in percentage points, and failed solves of 150. The ranges cover four runs.}{tab:live}
+\thead True initial SOC & \sffamily Error at the start & \sffamily Error after 25 min & \sffamily Reported $2\sigma$ after 25 min & \sffamily Failed solves \\ \midrule
+30\% & 1.0 to 1.7 & 0.1 & 0.6 to 0.8 & 0 \\
+60\% & 13.2 to 15.4 & 7.9 to 10.3 & 2.4 to 3.7 & 0 \\
+80\% & 16.5 to 18.1 & 0.2 to 0.3 & 0.8 to 1.7 & 1 \\
+90\% & 7.0 to 9.0 & 4.0 to 7.2 & 1.8 to 4.1 & 2 to 6 \\
+\end{manualtable}
+
+\begin{figure}[H]
+\centering
+\includegraphics{figures/live_soc.pdf}
+\caption[{SOC of the worst LFP cell in live mode}]{SOC of the worst LFP cell in live mode for the first of the four runs. Only the starts at
+30\% and 80\% converge.}
+\label{fig:livesoc}
+\end{figure}
+
+\begin{warningbox}
+When the run begins on a flat part of the curve, the SOC error remains large and the reported
+band is \textbf{too narrow}. Do not use the SOC of an LFP pack for decisions without an
+independent reference. A real cell will probably cause larger errors, because hysteresis is
+not modelled.
+\end{warningbox}
+
+Solves failed only in the runs that began at 80 or 90\% SOC. The dashboard then uses the
+request, clipped to the peak limits.
+
 \section{Limitations}
 \label{sec:limitations}
 
@@ -107,5 +146,8 @@ roughly comparable, because two cases were calculated at the same time.
     modelled. The cells of a parallel group share the current equally.
   \item The capacity is not estimated. SOC errors therefore grow with differences in
     capacity.
-  \item No test on hardware has been performed.
+  \item The LFP template describes no commercial cell. Its limits and thermal values are
+    assumptions.
+  \item No test on hardware has been performed. The live mode was tested with a virtual device
+    only.
 \end{itemize}

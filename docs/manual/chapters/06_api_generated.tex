@@ -14,6 +14,27 @@ Dictionary of parameter values with checked names.
 Return the default 14s20p pack of LG M50 cells.
 
 \end{apientry}
+\begin{apientry}{\textit{classmethod} \apiname{lfp\_pack}(\textit{capacity}=80.0)}
+Return a generic 8s1p LFP pack.
+
+The tables describe the 2.3 A.h cell of the PyBaMM set \code{Prada2013}. They are scaled with capacity, so they only approximate a specific commercial cell.
+
+\begin{apifields}{Parameters}
+\item[\code{capacity}] (\textit{float, optional}) Cell capacity [A.h].
+\end{apifields}
+\end{apientry}
+\begin{apientry}{\textit{classmethod} \apiname{from\_file}(\textit{path})}
+Read a pack from a JSON file.
+
+The key \code{Template} is ``lgm50'' or ``lfp''. All other keys are parameter names that replace the value of the template. \code{OCV table} and \code{RC table} are paths of CSV files relative to the JSON file. An LFP capacity rescales the template.
+
+\begin{apifields}{Parameters}
+\item[\code{path}] (\textit{str or pathlib.Path}) Path of the JSON file.
+\end{apifields}
+\begin{apifields}{Raises}
+\item[\code{ParameterError}] If the file cannot be read or has an unknown name.
+\end{apifields}
+\end{apientry}
 \begin{apientry}{\apiname{copy}()}
 Return a copy that can be updated independently.
 
@@ -85,7 +106,7 @@ The RC pairs are then linear and solved exactly, and the thermal balance uses th
 Module \code{bms\_mpc\_dashboard.plant}. Simulated battery pack that stands in for the real hardware.
 
 \index{Measurement}
-\begin{apientry}{\textit{class} \apiname{bms\_mpc\_dashboard.plant.Measurement}(\textit{time}, \textit{current}, \textit{cell\_voltages}, \textit{cell\_temperatures})}
+\begin{apientry}{\textit{class} \apiname{bms\_mpc\_dashboard.plant.Measurement}(\textit{time}, \textit{current}, \textit{cell\_voltages}, \textit{cell\_temperatures}, \textit{balancing}=None)}
 One set of BMS sensor readings.
 
 \begin{apifields}{Parameters}
@@ -93,6 +114,7 @@ One set of BMS sensor readings.
 \item[\code{current}] (\textit{float}) Pack current [A], positive on discharge.
 \item[\code{cell\_voltages}] (\textit{numpy.ndarray}) Voltage of each series cell group [V].
 \item[\code{cell\_temperatures}] (\textit{numpy.ndarray}) Temperature of each series cell group [K].
+\item[\code{balancing}] (\textit{numpy.ndarray of bool, optional}) Cell groups that the hardware is balancing, if it reports them.
 \end{apifields}
 \end{apientry}
 \index{PackPlant}
@@ -134,7 +156,7 @@ Return noisy sensor readings at the present time.
 Module \code{bms\_mpc\_dashboard.estimator}. Extended Kalman filter for the state of charge and resistance of each cell.
 
 \index{CellEKF}
-\begin{apientry}{\textit{class} \apiname{bms\_mpc\_dashboard.estimator.CellEKF}(\textit{parameter\_values}, \textit{initial\_soc}, \textit{initial\_temperatures}, \textit{ambient\_temperature}, \textit{dt}=1.0)}
+\begin{apientry}{\textit{class} \apiname{bms\_mpc\_dashboard.estimator.CellEKF}(\textit{parameter\_values}, \textit{initial\_soc}, \textit{initial\_temperatures}, \textit{ambient\_temperature}, \textit{dt}=1.0, \textit{initial\_soc\_deviation}=None)}
 Independent EKF for every series cell group.
 
 The state is the model state plus a resistance scale, modelled as a random walk. Jacobians come from automatic differentiation of the symbolic model.
@@ -145,6 +167,7 @@ The state is the model state plus a resistance scale, modelled as a random walk.
 \item[\code{initial\_temperatures}] (\textit{numpy.ndarray}) Initial temperature of each cell group [K].
 \item[\code{ambient\_temperature}] (\textit{float}) Ambient temperature [K].
 \item[\code{dt}] (\textit{float}) Sampling time [s].
+\item[\code{initial\_soc\_deviation}] (\textit{numpy.ndarray, optional}) Standard deviation of the initial guess of each cell group.
 \end{apifields}
 \begin{apientry}{\textit{property} \apiname{soc}}
 Estimated state of charge of each cell group.
@@ -287,6 +310,18 @@ Solve the optimal control problem once.
 \label{sec:api-sources}
 Module \code{bms\_mpc\_dashboard.sources}. Data sources that feed the dashboard: a simulated pack or a recorded log.
 
+\index{LinkStatus}
+\begin{apientry}{\textit{class} \apiname{bms\_mpc\_dashboard.sources.LinkStatus}(\textit{age}, \textit{is\_stale}, \textit{faults}=(), \textit{warnings}=(), \textit{n\_scans}=0, \textit{n\_rejected}=0, \textit{n\_interpolated}=0)}
+State of the connection to live hardware.
+
+\begin{apifields}{Parameters}
+\item[\code{age}] (\textit{float}) Time since the last complete scan [s].
+\item[\code{is\_stale}] (\textit{bool}) Whether that is too long ago to trust the values on the page.
+\item[\code{faults}] (\textit{tuple of str}) Faults reported by the hardware.
+\item[\code{warnings}] (\textit{tuple of str}) Conditions that reduce the value of the estimates.
+\item[\code{n\_scans, n\_rejected, n\_interpolated}] (\textit{int}) Complete scans, incomplete or invalid scans, and samples filled in between.
+\end{apifields}
+\end{apientry}
 \index{DataSource}
 \begin{apientry}{\textit{class} \apiname{bms\_mpc\_dashboard.sources.DataSource}}
 Interface between the control loop and a pack.
@@ -312,6 +347,18 @@ Apply a pack current for one sampling interval and measure at its end.
 \end{apientry}
 \begin{apientry}{\apiname{requested\_power}(\textit{times})}
 Return the requested pack power [W] at the given times [s].
+
+\end{apientry}
+\begin{apientry}{\apiname{wait\_ready}(\textit{n\_samples}, \textit{timeout})}
+Wait until \code{advance} can be called \code{n\_samples} times without blocking.
+
+\begin{apifields}{Parameters}
+\item[\code{n\_samples}] (\textit{int}) Number of samples needed.
+\item[\code{timeout}] (\textit{float}) Longest time to wait [s].
+\end{apifields}
+\end{apientry}
+\begin{apientry}{\textit{property} \apiname{link\_status}}
+State of the connection, known only for live hardware.
 
 \end{apientry}
 \begin{apientry}{\textit{property} \apiname{finished}}
@@ -357,6 +404,161 @@ The estimate is only accurate when the pack is close to rest.
 \item[\code{numpy.ndarray}] State of charge of each cell group.
 \end{apifields}
 \end{apientry}
+\index{initial\_soc\_deviation}
+\begin{apientry}{\apiname{bms\_mpc\_dashboard.sources.initial\_soc\_deviation}(\textit{parameter\_values}, \textit{soc}, \textit{voltage\_error}=0.01)}
+Return the uncertainty of an SOC that was read from the open-circuit voltage.
+
+On the flat part of an LFP curve a small voltage error hides a large SOC error.
+
+\begin{apifields}{Parameters}
+\item[\code{parameter\_values}] (\textit{ParameterValues}) Parameters with the open-circuit voltage table.
+\item[\code{soc}] (\textit{numpy.ndarray}) Estimated state of charge.
+\item[\code{voltage\_error}] (\textit{float, optional}) Assumed error of the open-circuit voltage [V].
+\end{apifields}
+\end{apientry}
+\section{Live data over CAN}
+\label{sec:api-live}
+Module \code{bms\_mpc\_dashboard.live}. Live data source for a BMS that publishes its readings on a CAN bus.
+
+\index{CANSettings}
+\begin{apientry}{\textit{class} \apiname{bms\_mpc\_dashboard.live.CANSettings}(\textit{interface}='socketcan', \textit{channel}='can0', \textit{bitrate}=500000, \textit{base\_id}=1280)}
+Connection to the CAN adapter.
+
+\begin{apifields}{Parameters}
+\item[\code{interface}] (\textit{str}) Interface of python-can, for example ``socketcan'', ``pcan'' or ``virtual''.
+\item[\code{channel}] (\textit{str}) Channel of the interface, for example ``can0''.
+\item[\code{bitrate}] (\textit{int}) Bit rate [bit/s]. SocketCAN ignores it and uses the rate set in Linux.
+\item[\code{base\_id}] (\textit{int}) First 11-bit identifier of the protocol, a multiple of 0x40.
+\end{apifields}
+\end{apientry}
+\index{open\_bus}
+\begin{apientry}{\apiname{bms\_mpc\_dashboard.live.open\_bus}(\textit{settings})}
+Open a CAN bus with python-can.
+
+\begin{apifields}{Parameters}
+\item[\code{settings}] (\textit{CANSettings}) Connection to the CAN adapter.
+\end{apifields}
+\begin{apifields}{Raises}
+\item[\code{DataSourceError}] If python-can is missing or the adapter cannot be opened.
+\end{apifields}
+\end{apientry}
+\index{CANSource}
+\begin{apientry}{\textit{class} \apiname{bms\_mpc\_dashboard.live.CANSource}(\textit{settings}, \textit{dt}=1.0, \textit{sensor\_of\_cell}=None, \textit{max\_gap}=10.0, \textit{timeout}=5.0)}
+Measurements of a real pack, received over CAN.
+
+The source only listens: it never sends a frame, so the MPC is advisory. Scans may arrive at any rate. They are resampled to \code{dt} with the clock of the device.
+
+\begin{apifields}{Parameters}
+\item[\code{settings}] (\textit{CANSettings}) Connection to the CAN adapter.
+\item[\code{dt}] (\textit{float, optional}) Sampling time of the measurements [s].
+\item[\code{sensor\_of\_cell}] (\textit{sequence of int, optional}) Index of the temperature sensor of each cell, from 0. The default spreads the sensors evenly over the cells.
+\item[\code{max\_gap}] (\textit{float, optional}) Longest interruption that is bridged by interpolation [s].
+\item[\code{timeout}] (\textit{float, optional}) Longest time to wait for the first scan [s].
+\end{apifields}
+\begin{apientry}{\apiname{restart}()}
+Start again at time zero with the next scan.
+
+\begin{apifields}{Raises}
+\item[\code{DataSourceError}] If no complete scan arrives in time.
+\end{apifields}
+\end{apientry}
+\begin{apientry}{\apiname{close}()}
+Stop receiving and release the adapter.
+
+\end{apientry}
+\begin{apientry}{\apiname{process}(\textit{offset}, \textit{data})}
+Handle one frame of the protocol.
+
+\begin{apifields}{Parameters}
+\item[\code{offset}] (\textit{int}) Identifier relative to the base identifier.
+\item[\code{data}] (\textit{bytes}) Payload of the frame.
+\end{apifields}
+\end{apientry}
+\end{apientry}
+\section{CAN protocol}
+\label{sec:api-can_protocol}
+Module \code{bms\_mpc\_dashboard.can\_protocol}. CAN protocol between a BMS microcontroller and the dashboard. A battery cell controller such as the NXP BMA7426 speaks SPI or TPL, not CAN. A microcontroller reads it and publishes each scan with the frames defined here. The protocol belongs to this project; it is not an NXP protocol.
+
+\index{Scan}
+\begin{apientry}{\textit{class} \apiname{bms\_mpc\_dashboard.can\_protocol.Scan}(\textit{uptime}, \textit{cell\_voltages}, \textit{temperatures}, \textit{current}=None, \textit{stack\_voltage}=0.0, \textit{balancing}=\textit{\ldots}, \textit{faults}=(), \textit{counter}=0)}
+One complete set of readings from the hardware.
+
+\begin{apifields}{Parameters}
+\item[\code{uptime}] (\textit{int}) Clock of the microcontroller [ms], which wraps at 32 bits.
+\item[\code{cell\_voltages}] (\textit{numpy.ndarray}) Cell voltages [V], NaN where the reading is invalid.
+\item[\code{temperatures}] (\textit{numpy.ndarray}) Sensor temperatures [K], NaN where the reading is invalid.
+\item[\code{current}] (\textit{float or None}) Pack current [A], positive on discharge. None without a current sensor.
+\item[\code{stack\_voltage}] (\textit{float}) Pack voltage measured separately from the cells [V].
+\item[\code{balancing}] (\textit{numpy.ndarray of bool}) Cells with an active balancing switch.
+\item[\code{faults}] (\textit{tuple of str}) Active faults, from \code{FAULTS}.
+\item[\code{counter}] (\textit{int}) Number of the scan, modulo 256.
+\end{apifields}
+\end{apientry}
+\index{encode\_scan}
+\begin{apientry}{\apiname{bms\_mpc\_dashboard.can\_protocol.encode\_scan}(\textit{scan})}
+Encode a scan as pairs of identifier offset and data, in the order to be sent.
+
+\begin{apifields}{Parameters}
+\item[\code{scan}] (\textit{Scan}) Readings to encode.
+\end{apifields}
+\end{apientry}
+\index{ScanDecoder}
+\begin{apientry}{\textit{class} \apiname{bms\_mpc\_dashboard.can\_protocol.ScanDecoder}()}
+Assemble frames into scans and drop every scan that is not complete.
+
+\begin{apifields}{Attributes}
+\item[\code{n\_rejected}] (\textit{int}) Number of dropped scans.
+\end{apifields}
+\begin{apientry}{\apiname{add}(\textit{offset}, \textit{data})}
+Add one frame.
+
+\begin{apifields}{Parameters}
+\item[\code{offset}] (\textit{int}) Identifier relative to the base identifier.
+\item[\code{data}] (\textit{bytes}) Payload of the frame.
+\end{apifields}
+\begin{apifields}{Returns}
+\item[\code{Scan or None}] The scan, if this frame completes one.
+\end{apifields}
+\end{apientry}
+\end{apientry}
+\section{Virtual device}
+\label{sec:api-virtual_device}
+Module \code{bms\_mpc\_dashboard.virtual\_device}. Virtual BMS that sends simulated readings over CAN, for tests without hardware.
+
+\index{pulse\_current}
+\begin{apientry}{\apiname{bms\_mpc\_dashboard.virtual\_device.pulse\_current}(\textit{times}, \textit{capacity})}
+Return a test current [A]: 0.5C discharge, rest, 0.3C charge, rest.
+
+\begin{apifields}{Parameters}
+\item[\code{times}] (\textit{float}) Time [s].
+\item[\code{capacity}] (\textit{float}) Pack capacity [A.h].
+\end{apifields}
+\end{apientry}
+\index{VirtualDevice}
+\begin{apientry}{\textit{class} \apiname{bms\_mpc\_dashboard.virtual\_device.VirtualDevice}(\textit{settings}, \textit{parameter\_values}, \textit{initial\_soc}=0.6, \textit{n\_sensors}=4, \textit{period}=0.2, \textit{seed}=0)}
+Stand-in for a microcontroller that reads a cell controller.
+
+\begin{apifields}{Parameters}
+\item[\code{settings}] (\textit{CANSettings}) Bus on which the readings are sent.
+\item[\code{parameter\_values}] (\textit{ParameterValues}) Parameters of the simulated pack.
+\item[\code{initial\_soc}] (\textit{float, optional}) Mean initial state of charge.
+\item[\code{n\_sensors}] (\textit{int, optional}) Number of temperature sensors, 13 at most on the BMA7426.
+\item[\code{period}] (\textit{float, optional}) Time between two scans [s].
+\item[\code{seed}] (\textit{int, optional}) Seed of the cell spread and the noise.
+\end{apifields}
+\begin{apientry}{\apiname{next\_scan}()}
+Advance the simulated pack by one period and measure it.
+
+\end{apientry}
+\begin{apientry}{\apiname{start}()}
+Send scans in real time in the background.
+
+\end{apientry}
+\begin{apientry}{\apiname{close}()}
+Stop sending.
+
+\end{apientry}
+\end{apientry}
 \section{Scenarios}
 \label{sec:api-scenarios}
 Module \code{bms\_mpc\_dashboard.scenarios}. Synthetic load scenarios for the simulated pack.
@@ -378,7 +580,7 @@ Load request and initial conditions of a simulation.
 Module \code{bms\_mpc\_dashboard.engine}. Control loop: measure, estimate, find limits, solve the MPC, apply the current.
 
 \index{ControlLoop}
-\begin{apientry}{\textit{class} \apiname{bms\_mpc\_dashboard.engine.ControlLoop}(\textit{parameter\_values}, \textit{source}, \textit{initial\_soc}, \textit{ambient\_temperature}, \textit{settings}=None, \textit{limits}=None)}
+\begin{apientry}{\textit{class} \apiname{bms\_mpc\_dashboard.engine.ControlLoop}(\textit{parameter\_values}, \textit{source}, \textit{initial\_soc}, \textit{ambient\_temperature}, \textit{settings}=None, \textit{limits}=None, \textit{initial\_soc\_deviation}=None)}
 Closed-loop battery management with MPC.
 
 Current and power are positive on discharge.
@@ -390,6 +592,7 @@ Current and power are positive on discharge.
 \item[\code{ambient\_temperature}] (\textit{float}) Ambient temperature [K].
 \item[\code{settings}] (\textit{MPCSettings, optional}) Controller settings.
 \item[\code{limits}] (\textit{OperatingLimits, optional}) Operating limits, which can be changed while the loop runs.
+\item[\code{initial\_soc\_deviation}] (\textit{numpy.ndarray, optional}) Standard deviation of the initial guess of each cell group.
 \end{apifields}
 \begin{apifields}{Attributes}
 \item[\code{records}] (\textit{list of dict}) One dictionary of variables for each completed control step.
@@ -423,7 +626,7 @@ Module \code{bms\_mpc\_dashboard.session}. Background session that runs the cont
 User choices made in the dashboard.
 
 \begin{apifields}{Parameters}
-\item[\code{scenario}] (\textit{str}) Key in \code{SCENARIOS} or ``replay''.
+\item[\code{scenario}] (\textit{str}) Key in \code{SCENARIOS} or ``replay'' or ``live''.
 \item[\code{speed}] (\textit{float}) Simulated seconds per real second.
 \item[\code{soc\_max, soc\_min}] (\textit{float}) State-of-charge window.
 \item[\code{temperature\_max\_degC}] (\textit{float}) Maximum cell temperature.
@@ -432,12 +635,12 @@ User choices made in the dashboard.
 \end{apifields}
 \end{apientry}
 \index{Snapshot}
-\begin{apientry}{\textit{class} \apiname{bms\_mpc\_dashboard.session.Snapshot}(\textit{records}=\textit{\ldots}, \textit{solution}=None, \textit{settings}=\textit{\ldots}, \textit{limits}=\textit{\ldots}, \textit{source\_label}='', \textit{is\_controllable}=True, \textit{is\_running}=False, \textit{is\_finished}=False, \textit{error}='')}
+\begin{apientry}{\textit{class} \apiname{bms\_mpc\_dashboard.session.Snapshot}(\textit{records}=\textit{\ldots}, \textit{solution}=None, \textit{settings}=\textit{\ldots}, \textit{limits}=\textit{\ldots}, \textit{source\_label}='', \textit{is\_controllable}=True, \textit{is\_running}=False, \textit{is\_finished}=False, \textit{error}='', \textit{link}=None)}
 Consistent copy of everything the dashboard shows.
 
 \end{apientry}
 \index{DashboardSession}
-\begin{apientry}{\textit{class} \apiname{bms\_mpc\_dashboard.session.DashboardSession}(\textit{config}=None, \textit{replay\_path}=None, \textit{parameter\_values}=None, \textit{seed}=0)}
+\begin{apientry}{\textit{class} \apiname{bms\_mpc\_dashboard.session.DashboardSession}(\textit{config}=None, \textit{replay\_path}=None, \textit{parameter\_values}=None, \textit{live\_source}=None, \textit{seed}=0)}
 Own the control loop and step it in a background thread.
 
 One session is shared by all browser tabs, so they all show the same run.
@@ -446,8 +649,13 @@ One session is shared by all browser tabs, so they all show the same run.
 \item[\code{config}] (\textit{SessionConfig, optional}) Initial configuration.
 \item[\code{replay\_path}] (\textit{str or pathlib.Path, optional}) Log that can be selected as a scenario.
 \item[\code{parameter\_values}] (\textit{ParameterValues, optional}) Cell and pack parameters.
+\item[\code{live\_source}] (\textit{CANSource, optional}) Connected hardware that can be selected as a scenario.
 \item[\code{seed}] (\textit{int, optional}) Seed of the simulated spread and noise.
 \end{apifields}
+\begin{apientry}{\textit{property} \apiname{parameter\_values}}
+Cell and pack parameters of the session.
+
+\end{apientry}
 \begin{apientry}{\apiname{configure}(\textit{**changes})}
 Change the configuration.
 
@@ -506,7 +714,7 @@ Create the web application.
 
 \begin{apifields}{Parameters}
 \item[\code{session}] (\textit{DashboardSession}) Session to display and control.
-\item[\code{parameter\_values}] (\textit{ParameterValues, optional}) Parameters used to draw the limits.
+\item[\code{parameter\_values}] (\textit{ParameterValues, optional}) Parameters used to draw the limits, those of the session by default.
 \end{apifields}
 \begin{apifields}{Returns}
 \item[\code{dash.Dash}] Application, to be started with \code{run}.
