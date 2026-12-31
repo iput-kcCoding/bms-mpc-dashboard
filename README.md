@@ -1,5 +1,8 @@
 # BMS and MPC dashboard
 
+[![PyPI](https://img.shields.io/pypi/v/bms-mpc-dashboard)](https://pypi.org/project/bms-mpc-dashboard/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25825070.svg)](https://doi.org/10.5281/zenodo.25825070)
+
 A live dashboard, written in Python, for a lithium-ion pack with an extended Kalman
 filter (EKF) and a nonlinear model predictive controller (MPC). It shows what a normal
 BMS monitor does not: the MPC prediction, the current limits, the uncertainty of the SOC
@@ -173,7 +176,8 @@ are **simulations**.
 
 ## Citation
 
-Please cite the software with the data in [CITATION.cff]. The default cell comes from the
+Please cite the software with the DOI [10.5281/zenodo.25825070](https://doi.org/10.5281/zenodo.25825070),
+which always leads to the latest version. [CITATION.cff] holds the full data. The default cell comes from the
 `Chen2020` parameter set of PyBaMM, so please cite its source too: C.-H. Chen et al.,
 Journal of The Electrochemical Society 167 (2020) 080534,
 [doi:10.1149/1945-7111/ab9050](https://doi.org/10.1149/1945-7111/ab9050).

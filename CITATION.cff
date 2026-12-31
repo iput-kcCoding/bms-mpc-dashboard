@@ -4,6 +4,7 @@ title: "bms-mpc-dashboard: live dashboard for battery management and model predi
 type: software
 version: 0.1.0
 date-released: 2026-12-31
+doi: 10.5281/zenodo.25825070
 license: BSD-3-Clause
 repository-code: https://github.com/iput-kcCoding/bms-mpc-dashboard
 abstract: >-
