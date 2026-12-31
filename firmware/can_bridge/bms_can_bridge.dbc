@@ -1,0 +1,102 @@
+VERSION "1"
+
+NS_ :
+
+BS_:
+
+BU_: BMS Dashboard
+
+BO_ 1280 BMS_Status: 8 BMS
+ SG_ Uptime : 0|32@1+ (1,0) [0|4294967295] "ms" Dashboard
+ SG_ ScanCounter : 32|8@1+ (1,0) [0|255] "" Dashboard
+ SG_ NumberOfCells : 40|8@1+ (1,0) [1|28] "" Dashboard
+ SG_ NumberOfSensors : 48|8@1+ (1,0) [1|16] "" Dashboard
+ SG_ ProtocolVersion : 56|8@1+ (1,0) [0|255] "" Dashboard
+
+BO_ 1281 BMS_Pack: 8 BMS
+ SG_ PackCurrent : 0|32@1- (0.001,0) [-2147483.648|2147483.647] "A" Dashboard
+ SG_ StackVoltage : 32|32@1+ (0.001,0) [0|4294967.295] "V" Dashboard
+
+BO_ 1282 BMS_End: 8 BMS
+ SG_ BalancingMask : 0|32@1+ (1,0) [0|4294967295] "" Dashboard
+ SG_ FaultCellOverVoltage : 32|1@1+ (1,0) [0|1] "" Dashboard
+ SG_ FaultCellUnderVoltage : 33|1@1+ (1,0) [0|1] "" Dashboard
+ SG_ FaultOverTemperature : 34|1@1+ (1,0) [0|1] "" Dashboard
+ SG_ FaultOverCurrent : 35|1@1+ (1,0) [0|1] "" Dashboard
+ SG_ FaultAfeCommunication : 36|1@1+ (1,0) [0|1] "" Dashboard
+ SG_ FaultAfeInternal : 37|1@1+ (1,0) [0|1] "" Dashboard
+ SG_ FaultOpenCellWire : 38|1@1+ (1,0) [0|1] "" Dashboard
+ SG_ FaultContactorOpen : 39|1@1+ (1,0) [0|1] "" Dashboard
+ SG_ EndCounter : 48|8@1+ (1,0) [0|255] "" Dashboard
+ SG_ CurrentValid : 56|1@1+ (1,0) [0|1] "" Dashboard
+
+BO_ 1296 BMS_Cells_1: 8 BMS
+ SG_ Cell1Voltage : 0|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell2Voltage : 16|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell3Voltage : 32|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell4Voltage : 48|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+
+BO_ 1297 BMS_Cells_2: 8 BMS
+ SG_ Cell5Voltage : 0|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell6Voltage : 16|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell7Voltage : 32|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell8Voltage : 48|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+
+BO_ 1298 BMS_Cells_3: 8 BMS
+ SG_ Cell9Voltage : 0|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell10Voltage : 16|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell11Voltage : 32|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell12Voltage : 48|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+
+BO_ 1299 BMS_Cells_4: 8 BMS
+ SG_ Cell13Voltage : 0|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell14Voltage : 16|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell15Voltage : 32|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell16Voltage : 48|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+
+BO_ 1300 BMS_Cells_5: 8 BMS
+ SG_ Cell17Voltage : 0|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell18Voltage : 16|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell19Voltage : 32|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell20Voltage : 48|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+
+BO_ 1301 BMS_Cells_6: 8 BMS
+ SG_ Cell21Voltage : 0|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell22Voltage : 16|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell23Voltage : 32|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell24Voltage : 48|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+
+BO_ 1302 BMS_Cells_7: 8 BMS
+ SG_ Cell25Voltage : 0|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell26Voltage : 16|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell27Voltage : 32|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+ SG_ Cell28Voltage : 48|16@1- (0.0002,0) [-6.5534|6.5534] "V" Dashboard
+
+BO_ 1312 BMS_Temperatures_1: 8 BMS
+ SG_ Sensor1Temperature : 0|16@1- (0.1,0) [-3276.7|3276.7] "degC" Dashboard
+ SG_ Sensor2Temperature : 16|16@1- (0.1,0) [-3276.7|3276.7] "degC" Dashboard
+ SG_ Sensor3Temperature : 32|16@1- (0.1,0) [-3276.7|3276.7] "degC" Dashboard
+ SG_ Sensor4Temperature : 48|16@1- (0.1,0) [-3276.7|3276.7] "degC" Dashboard
+
+BO_ 1313 BMS_Temperatures_2: 8 BMS
+ SG_ Sensor5Temperature : 0|16@1- (0.1,0) [-3276.7|3276.7] "degC" Dashboard
+ SG_ Sensor6Temperature : 16|16@1- (0.1,0) [-3276.7|3276.7] "degC" Dashboard
+ SG_ Sensor7Temperature : 32|16@1- (0.1,0) [-3276.7|3276.7] "degC" Dashboard
+ SG_ Sensor8Temperature : 48|16@1- (0.1,0) [-3276.7|3276.7] "degC" Dashboard
+
+BO_ 1314 BMS_Temperatures_3: 8 BMS
+ SG_ Sensor9Temperature : 0|16@1- (0.1,0) [-3276.7|3276.7] "degC" Dashboard
+ SG_ Sensor10Temperature : 16|16@1- (0.1,0) [-3276.7|3276.7] "degC" Dashboard
+ SG_ Sensor11Temperature : 32|16@1- (0.1,0) [-3276.7|3276.7] "degC" Dashboard
+ SG_ Sensor12Temperature : 48|16@1- (0.1,0) [-3276.7|3276.7] "degC" Dashboard
+
+BO_ 1315 BMS_Temperatures_4: 8 BMS
+ SG_ Sensor13Temperature : 0|16@1- (0.1,0) [-3276.7|3276.7] "degC" Dashboard
+ SG_ Sensor14Temperature : 16|16@1- (0.1,0) [-3276.7|3276.7] "degC" Dashboard
+ SG_ Sensor15Temperature : 32|16@1- (0.1,0) [-3276.7|3276.7] "degC" Dashboard
+ SG_ Sensor16Temperature : 48|16@1- (0.1,0) [-3276.7|3276.7] "degC" Dashboard
+
+CM_ BO_ 1280 "First frame of a scan.";
+CM_ SG_ 1281 PackCurrent "Positive on discharge.";
+CM_ BO_ 1282 "Last frame of a scan. EndCounter equals ScanCounter.";
+CM_ "Raw value -32768 marks an invalid cell voltage or temperature.";

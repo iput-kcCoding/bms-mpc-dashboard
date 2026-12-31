@@ -45,7 +45,8 @@ Issues = "https://github.com/iput-kcCoding/bms-mpc-dashboard/issues"
 Changelog = "https://github.com/iput-kcCoding/bms-mpc-dashboard/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.8"]
+dev = ["cantools>=39", "pytest>=8", "python-can>=4.3", "ruff>=0.8"]
+hardware = ["python-can>=4.3"]
 identification = ["pybamm>=25.1"]
 
 [project.scripts]

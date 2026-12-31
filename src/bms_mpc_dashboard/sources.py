@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +13,34 @@ import pandas as pd
 from bms_mpc_dashboard.exceptions import DataSourceError
 from bms_mpc_dashboard.parameters import KELVIN, ParameterValues
 from bms_mpc_dashboard.plant import Measurement, PackPlant
+
+
+@dataclass
+class LinkStatus:
+    """
+    State of the connection to live hardware.
+
+    Parameters
+    ----------
+    age : float
+        Time since the last complete scan [s].
+    is_stale : bool
+        Whether that is too long ago to trust the values on the page.
+    faults : tuple of str
+        Faults reported by the hardware.
+    warnings : tuple of str
+        Conditions that reduce the value of the estimates.
+    n_scans, n_rejected, n_interpolated : int
+        Complete scans, incomplete or invalid scans, and samples filled in between.
+    """
+
+    age: float
+    is_stale: bool
+    faults: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
+    n_scans: int = 0
+    n_rejected: int = 0
+    n_interpolated: int = 0
 
 
 class DataSource(ABC):
@@ -54,6 +83,24 @@ class DataSource(ABC):
     @abstractmethod
     def requested_power(self, times: np.ndarray) -> np.ndarray:
         """Return the requested pack power [W] at the given times [s]."""
+
+    def wait_ready(self, n_samples: int, timeout: float) -> bool:
+        """
+        Wait until ``advance`` can be called ``n_samples`` times without blocking.
+
+        Parameters
+        ----------
+        n_samples : int
+            Number of samples needed.
+        timeout : float
+            Longest time to wait [s].
+        """
+        return True
+
+    @property
+    def link_status(self) -> LinkStatus | None:
+        """State of the connection, known only for live hardware."""
+        return None
 
     @property
     def finished(self) -> bool:
@@ -225,3 +272,32 @@ def initial_soc_from_voltage(
     resistance = parameter_values["RC table"]["Ohmic resistance [Ohm]"].median()
     voltage = measurement.cell_voltages + resistance * measurement.current / n_parallel
     return np.interp(voltage, table["Open-circuit voltage [V]"], table["SOC"])
+
+
+def initial_soc_deviation(
+    parameter_values: ParameterValues, soc: np.ndarray, voltage_error: float = 0.01
+) -> np.ndarray:
+    """
+    Return the uncertainty of an SOC that was read from the open-circuit voltage.
+
+    On the flat part of an LFP curve a small voltage error hides a large SOC error.
+
+    Parameters
+    ----------
+    parameter_values : ParameterValues
+        Parameters with the open-circuit voltage table.
+    soc : numpy.ndarray
+        Estimated state of charge.
+    voltage_error : float, optional
+        Assumed error of the open-circuit voltage [V].
+    """
+    table = parameter_values["OCV table"]
+    grid = table["SOC"].to_numpy()
+    ocv = table["Open-circuit voltage [V]"].to_numpy()
+    # A local slope would miss the plateau when the guess lies just beside it.
+    voltage = np.interp(soc, grid, ocv)
+    errors = [
+        np.abs(np.interp(voltage + shift, ocv, grid) - soc)
+        for shift in (-voltage_error, voltage_error)
+    ]
+    return np.clip(np.maximum(*errors), 0.02, 0.3)

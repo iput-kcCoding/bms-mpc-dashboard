@@ -13,19 +13,24 @@ import pandas as pd
 
 from bms_mpc_dashboard.controller import MPCSettings, MPCSolution
 from bms_mpc_dashboard.engine import ControlLoop
+from bms_mpc_dashboard.exceptions import DataSourceError
 from bms_mpc_dashboard.limits import OperatingLimits
+from bms_mpc_dashboard.live import CANSource
 from bms_mpc_dashboard.parameters import KELVIN, ParameterValues
 from bms_mpc_dashboard.plant import PackPlant
 from bms_mpc_dashboard.scenarios import SCENARIOS
 from bms_mpc_dashboard.sources import (
     CSVReplaySource,
+    LinkStatus,
     SimulatedSource,
+    initial_soc_deviation,
     initial_soc_from_voltage,
 )
 
 logger = logging.getLogger(__name__)
 
 REPLAY = "replay"
+LIVE = "live"
 WEAK_CELL = 4
 INITIAL_SOC_ERROR = -0.08
 
@@ -38,7 +43,7 @@ class SessionConfig:
     Parameters
     ----------
     scenario : str
-        Key in ``SCENARIOS`` or "replay".
+        Key in ``SCENARIOS`` or "replay" or "live".
     speed : float
         Simulated seconds per real second.
     soc_max, soc_min : float
@@ -73,6 +78,7 @@ class Snapshot:
     is_running: bool = False
     is_finished: bool = False
     error: str = ""
+    link: LinkStatus | None = None
 
 
 class DashboardSession:
@@ -89,6 +95,8 @@ class DashboardSession:
         Log that can be selected as a scenario.
     parameter_values : ParameterValues, optional
         Cell and pack parameters.
+    live_source : CANSource, optional
+        Connected hardware that can be selected as a scenario.
     seed : int, optional
         Seed of the simulated spread and noise.
     """
@@ -98,11 +106,13 @@ class DashboardSession:
         config: SessionConfig | None = None,
         replay_path: str | Path | None = None,
         parameter_values: ParameterValues | None = None,
+        live_source: CANSource | None = None,
         seed: int = 0,
     ):
         self.config = config or SessionConfig()
         self.replay_path = replay_path
         self._parameter_values = parameter_values or ParameterValues.lgm50_pack()
+        self.live_source = live_source
         self._seed = seed
         self._lock = threading.Lock()
         self._running = threading.Event()
@@ -111,12 +121,32 @@ class DashboardSession:
         self._thread: threading.Thread | None = None
         self.loop = self._create_loop()
 
+    @property
+    def parameter_values(self) -> ParameterValues:
+        """Cell and pack parameters of the session."""
+        return self._parameter_values
+
     def _create_loop(self) -> ControlLoop:
         config = self.config
         param = self._parameter_values.copy()
         settings = MPCSettings()
         ambient = config.ambient_degC + KELVIN
-        if config.scenario == REPLAY:
+        deviation = None
+        if config.scenario == LIVE:
+            source = self.live_source
+            source.restart()
+            first = source.read()
+            n_series, n_device = (
+                param["Number of cells in series"],
+                len(first.cell_voltages),
+            )
+            if n_device != n_series:
+                raise DataSourceError(
+                    f"The device reports {n_device} cells, but the pack has {n_series}"
+                )
+            initial_soc = initial_soc_from_voltage(param, first)
+            deviation = initial_soc_deviation(param, initial_soc)
+        elif config.scenario == REPLAY:
             source = CSVReplaySource(self.replay_path, settings.dt)
             param.update({"Number of cells in series": source.n_series})
             initial_soc = initial_soc_from_voltage(param, source.read())
@@ -127,7 +157,14 @@ class DashboardSession:
             # Start from a wrong SOC, so that the convergence of the EKF is visible.
             initial_soc = np.full(plant.n_series, scenario.initial_soc)
             initial_soc += INITIAL_SOC_ERROR
-        loop = ControlLoop(param, source, initial_soc, ambient, settings)
+        loop = ControlLoop(
+            param,
+            source,
+            initial_soc,
+            ambient,
+            settings,
+            initial_soc_deviation=deviation,
+        )
         self._apply_live_settings(loop)
         return loop
 
@@ -169,7 +206,12 @@ class DashboardSession:
 
     def _reset_loop(self) -> None:
         self._error = ""
-        self.loop = self._create_loop()
+        try:
+            self.loop = self._create_loop()
+        except DataSourceError as error:
+            # Keep the page alive, so that the user can read the reason and try again.
+            self._error = str(error)
+            self._running.clear()
 
     def restart(self) -> None:
         """Start the present scenario again from the beginning."""
@@ -182,12 +224,14 @@ class DashboardSession:
         return self._running.is_set()
 
     def _is_finished(self) -> bool:
-        if self.config.scenario == REPLAY:
+        if self.config.scenario in (REPLAY, LIVE):
             return self.loop.source.finished
         return self.loop.time >= SCENARIOS[self.config.scenario].duration
 
     def start(self) -> None:
         """Run the control loop in the background."""
+        if self._error:
+            return
         self._running.set()
         if self._thread is None:
             self._thread = threading.Thread(target=self._work, daemon=True)
@@ -203,6 +247,8 @@ class DashboardSession:
         self._running.set()
         if self._thread is not None:
             self._thread.join(timeout=5)
+        if self.live_source is not None:
+            self.live_source.close()
 
     def _work(self) -> None:
         while True:
@@ -210,17 +256,29 @@ class DashboardSession:
             if self._closed:
                 return
             start = time.perf_counter()
+            loop = self.loop
+            is_ready = True
+            try:
+                # Wait for live data without the lock, to keep the page responsive.
+                is_ready = loop.source.wait_ready(loop.samples_per_step, 0.2)
+            except DataSourceError:
+                pass  # raised again below, where the error is shown
+            if not is_ready:
+                continue
             with self._lock:
                 try:
+                    loop = self.loop
                     if self._is_finished():
                         self._running.clear()
-                    else:
-                        self.loop.step()
+                    elif loop.source.wait_ready(loop.samples_per_step, 0):
+                        loop.step()
                 except Exception as error:  # keep the web server informative
                     logger.exception("Control loop stopped")
                     self._error = f"Control loop stopped: {error}"
                     self._running.clear()
                 period = self.loop.settings.dt / self.config.speed
+                if self.config.scenario == LIVE:
+                    period = 0.0  # the device sets the pace
             # Always yield briefly, so that callbacks can take the lock.
             time.sleep(max(period - (time.perf_counter() - start), 0.002))
 
@@ -239,6 +297,7 @@ class DashboardSession:
                     limits.temperature_max,
                     limits.voltage_margin,
                 ),
+                link=loop.source.link_status,
                 source_label=loop.source.label,
                 is_controllable=loop.source.is_controllable,
                 is_running=self.is_running,
