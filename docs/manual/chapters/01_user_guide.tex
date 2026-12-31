@@ -16,7 +16,15 @@ controls a lithium-ion battery pack. It combines three functions in one page:
 \end{itemize}
 
 The application runs on a \textbf{simulated pack} by default. Consequently, no hardware is
-required to learn how it works. A recorded measurement can be replayed as well.
+required to learn how it works. It can also replay a recorded measurement
+(Section~\ref{sec:replay}) or show a real pack whose BMS sends its readings over a CAN bus
+(Chapter~\ref{ch:live}).
+
+\begin{note}
+This manual describes the \textbf{development version} on GitHub, commit
+\code{\manualcommit}. The release \manualrelease{} on PyPI does not contain the live mode
+(\code{-{}-can}), the pack files (\code{-{}-pack}) and the LFP template.
+\end{note}
 
 \begin{figure}[H]
 \centering
@@ -24,7 +32,7 @@ required to learn how it works. A recorded measurement can be replayed as well.
   \node[block,minimum width=26mm] (user) {Web browser\\\footnotesize charts and controls};
   \node[accent,right=19mm of user,minimum width=26mm] (dash) {Dashboard\\\footnotesize Dash web server};
   \node[accent,right=of dash,minimum width=30mm] (loop) {Control loop\\\footnotesize EKF, limits, MPC};
-  \node[warm,right=18mm of loop,minimum width=24mm] (pack) {Battery pack\\\footnotesize simulated or log};
+  \node[warm,right=14mm of loop,minimum width=27mm] (pack) {Battery pack\\\footnotesize simulated, log or CAN};
   \draw[flow] ([yshift=2mm]user.east) -- node[lab,above,pos=0.3]{settings} ([yshift=2mm]dash.west);
   \draw[flow] ([yshift=-2mm]dash.west) -- node[lab,below,pos=0.7]{charts} ([yshift=-2mm]user.east);
   \draw[flow] ([yshift=2mm]dash.east) -- node[lab,above]{limits} ([yshift=2mm]loop.west);
@@ -55,6 +63,8 @@ Install and start the application & Sections~\ref{sec:installation} and~\ref{sec
 Understand every element on the screen & Section~\ref{sec:tour} \\
 Learn by example & Section~\ref{sec:tutorials} \\
 Analyse your own measurements & Section~\ref{sec:replay} \\
+Show a real pack over CAN & Chapter~\ref{ch:live} \\
+Describe your own pack in a file & Section~\ref{sec:packfile} \\
 Understand the equations & Chapter~\ref{ch:theory} \\
 Use another cell, pack or load & Chapter~\ref{ch:custom} \\
 Judge how reliable the results are & Chapter~\ref{ch:validation} \\
@@ -74,7 +84,7 @@ Program with the package & Chapter~\ref{ch:api} \\
 \end{itemize}
 
 \begin{note}
-Release \manualrelease{} was tested on Ubuntu 24.04 with Python 3.13. The conda
+The software was tested on Ubuntu 24.04 with Python 3.13. The conda
 environment uses Python 3.12. Ubuntu 22.04 and Windows have not been tested.
 \end{note}
 
@@ -98,6 +108,15 @@ source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install bms-mpc-dashboard
 \end{lstlisting}
 
+This installs release \manualrelease. For the development version, use the source folder
+instead. The extra \code{hardware} adds the CAN support:
+
+\begin{lstlisting}[style=sh]
+git clone https://github.com/iput-kcCoding/bms-mpc-dashboard.git
+cd bms-mpc-dashboard
+pip install -e ".[hardware]"
+\end{lstlisting}
+
 \subsection{Verify the installation}
 
 \begin{lstlisting}[style=sh]
@@ -112,7 +131,8 @@ pip install -e ".[dev]"
 pytest
 \end{lstlisting}
 
-All 29 tests should pass.
+All 54 tests should pass. One of them compiles the C code of the firmware and therefore needs
+a C compiler.
 
 \subsection{Dependencies}
 
@@ -126,7 +146,8 @@ pandas & 2.0 & Log files \\
 scipy & 1.11 & Interpolation of parameter tables \\
 \end{manualtable}
 
-PyBaMM is optional. It is only needed to identify new cell parameters
+Two packages are optional. The package python-can (4.3 or later) is only needed for live data
+(Chapter~\ref{ch:live}). PyBaMM is only needed to identify new cell parameters
 (Section~\ref{sec:identify}) and to repeat the model validation. Install it with
 \code{pip install -e ".[identification]"}.
 
@@ -179,9 +200,15 @@ stop it.
 \thead Option & \sffamily Default & \sffamily Meaning \\ \midrule
 \code{-{}-scenario NAME} & \code{boat\_trip} & Initial scenario: \code{boat\_trip}, \code{fast\_charge} or \code{peak\_shaving} \\
 \code{-{}-replay CSV} & none & Replay a recorded log (Section~\ref{sec:replay}) \\
+\code{-{}-pack JSON} & LG M50, 14s20p & Pack description (Section~\ref{sec:packfile}) \\
+\code{-{}-can INTERFACE:CHANNEL} & none & Read a BMS over CAN; \code{demo} starts a virtual device (Chapter~\ref{ch:live}) \\
+\code{-{}-can-bitrate RATE} & \code{500000} & Bit rate of the CAN bus in bit/s \\
+\code{-{}-can-base-id ID} & \code{0x500} & First identifier of the CAN protocol \\
 \code{-{}-port PORT} & \code{8050} & Port of the web page \\
 \code{-{}-host HOST} & \code{127.0.0.1} & Network address. The default accepts only this computer \\
 \end{manualtable}
+
+The options \code{-{}-replay} and \code{-{}-can} exclude each other.
 
 \begin{warningbox}
 \code{-{}-host 0.0.0.0} makes the page available to other computers. There is no login:
@@ -253,6 +280,8 @@ Tripped: \ldots & The protection opened the contactor. The current is zero until
 Error & The control loop stopped. The reason appears below the header \\
 \end{manualtable}
 
+The live mode adds further messages (Table~\ref{tab:livestatus}).
+
 \subsection{Controls}
 
 \begin{figure}[H]
@@ -264,7 +293,7 @@ Error & The control loop stopped. The reason appears below the header \\
 
 \begin{manualtable}{P{0.25\textwidth}P{0.2\textwidth}L}{Controls.}{tab:controls}
 \thead Control & \sffamily Range & \sffamily Function \\ \midrule
-Scenario & 3, plus replay & Load on the pack (Section~\ref{sec:scenarios}) \\
+Scenario & 3, plus replay or live & Load on the pack (Section~\ref{sec:scenarios}) \\
 Speed & 1, 10, 60, 200$\times$ & Simulated time per real time. The highest speed is reached only if the computer is fast enough \\
 Show & 30 min, 1 h, all & Length of the history in the charts \\
 Maximum SOC & 50 to 100\% & Upper SOC limit of the MPC \\
@@ -272,6 +301,9 @@ Maximum cell temperature & 35 to 55\,°C & Temperature limit of the MPC \\
 Ambient temperature & 15 to 45\,°C & Temperature of the surrounding air \\
 Injected faults & on or off & Disturbances of the simulated pack (Section~\ref{sec:faults}) \\
 \end{manualtable}
+
+\key{Speed} has no effect in live mode, and \key{Injected faults} act on the simulated pack
+only.
 
 \begin{warningbox}
 The LG M50T datasheet permits charging only up to 45\,°C, and with only 0.3C below 25\,°C.
@@ -552,8 +584,8 @@ Observe the following rules:
     from the first voltages.
   \item Missing values are not permitted.
   \item The number of series cells is taken from the file. The \textbf{number of parallel
-    cells and the cell parameters} are not; adjust them as described in
-    Section~\ref{sec:pack}. The results are meaningless if the parameters describe another
+    cells and the cell parameters} are not; describe them in a pack file
+    (Section~\ref{sec:packfile}) and add the option \code{-{}-pack}. The results are meaningless if the parameters describe another
     cell.
 \end{itemize}
 
@@ -590,6 +622,11 @@ Observe the following rules:
 \emph{has missing values} & Fill or remove the incomplete rows of the log. \\ \addlinespace
 \key{Download log} has no effect & No control step has been calculated yet. Select \key{Start} first. \\ \addlinespace
 200$\times$ is slower than expected & The solver limits the speed. This does not affect the results. \\ \addlinespace
+\emph{Unknown parameters: \ldots} & A name in the pack file is misspelled. Names and units must match exactly (Section~\ref{sec:packfile}). \\ \addlinespace
+\emph{Live data needs python-can} & Install the extra: \code{pip install -e ".[hardware]"} in the source folder. \\ \addlinespace
+\emph{No valid scan on \ldots} & Check the wiring, the bit rate, the base identifier and the protocol version. If scans are rejected, frames are missing or a cell voltage is invalid. \\ \addlinespace
+\emph{The device reports \ldots{} cells, but the pack has \ldots} & Correct \code{Number of cells in series} in the pack file. \\ \addlinespace
+\emph{The data stopped for over 10 s} & Restore the connection, then select \key{Restart} (Section~\ref{sec:live-samples}). \\ \addlinespace
 Settings change by themselves & All browser tabs share one session. Another tab or user has changed them. \\ \addlinespace
 The SOC in a replay is implausible & Check the sign of the current, the number of parallel cells and the cell parameters. \\
 \end{longtable}

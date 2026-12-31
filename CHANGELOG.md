@@ -7,6 +7,7 @@
   hardware.
 - Pack files in JSON (`--pack`) and a generic LFP template.
 - The uncertainty of the initial SOC follows from the open-circuit voltage curve in live mode.
+- Manual: new chapter on live data, pack files, LFP validation and an updated API chapter.
 - Fix: the limits in the figures use the parameters of the session, not always the LG M50.
 - Fix: a steep open-circuit voltage curve no longer gives a spline that decreases with SOC.
 

@@ -1,0 +1,306 @@
+\chapter{Live data from hardware}
+\label{ch:live}
+
+The dashboard can show a real pack that is measured by a battery cell controller, for
+example the NXP BMA7426 for up to 26 cells in series. The readings arrive over a CAN bus.
+
+\begin{warningbox}
+This function has been tested with a \textbf{virtual device only}. It has not been connected
+to an NXP board, a CAN adapter or a battery. Protection belongs in the hardware and firmware
+of the BMS, not in the dashboard.
+\end{warningbox}
+
+\section{Principle}
+\label{sec:live-principle}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=6mm and 7mm]
+  \node[warm,minimum width=30mm,minimum height=15mm] (cells) {Cells\\\footnotesize or cell emulator};
+  \node[block,right=of cells,minimum width=30mm,minimum height=15mm] (afe) {Cell controller\\\footnotesize NXP BMA7426};
+  \node[block,right=of afe,minimum width=30mm,minimum height=15mm] (gate) {TPL gateway\\\footnotesize e.g. KIT6X02AS2T1};
+  \node[green,right=of gate,minimum width=33mm,minimum height=15mm] (mcu) {Microcontroller\\\footnotesize driver and CAN bridge};
+  \node[block,below=16mm of mcu,minimum width=33mm,minimum height=15mm] (adapter) {USB-CAN adapter};
+  \node[accent,left=20mm of adapter,minimum width=36mm,minimum height=15mm] (dash) {Dashboard\\\footnotesize listens only};
+  \node[block,below=16mm of cells,minimum width=30mm,minimum height=15mm] (sensor) {Current sensor\\\footnotesize separate part};
+  \draw[flow] (cells) -- (afe); \draw[flow] (afe) -- (gate); \draw[flow] (gate) -- (mcu);
+  \draw[flow] (mcu) -- node[lab,right]{CAN} (adapter);
+  \draw[flow] (adapter) -- node[lab,above]{USB} (dash);
+  \draw[flow] (sensor.east) -- ++(4mm,0) |- ([yshift=-5mm]gate.south) -| ([xshift=-10mm]mcu.south);
+  \foreach \n/\t in {cells/1,afe/2,gate/3,mcu/4,adapter/5,dash/6} \node[badge] at (\n.north west) {\t};
+\end{tikzpicture}
+\caption[{From the cells to the dashboard}]{From the cells to the dashboard. The BMA7426 communicates by SPI or by the isolated
+two-wire interface TPL, but not by CAN. A microcontroller must therefore read it and send the
+values.}
+\label{fig:livechain}
+\end{figure}
+
+The dashboard \textbf{never sends a frame}. The MPC is therefore advisory, as in a replay
+(Section~\ref{sec:replay}): it displays the current that it would select, but it cannot
+change the current, the balancing or the contactor.
+
+\begin{manualtable}{P{0.2\textwidth}P{0.3\textwidth}L}{Origin of the measurements.}{tab:livesignals}
+\thead Quantity & \sffamily Origin & \sffamily Remark \\ \midrule
+Cell voltages & Cell controller & 8 to 26 cells on the BMA7426 \cite{bma7426} \\
+Temperatures & Up to 13 analog inputs & Usually fewer sensors than cells \\
+Pack current & \textbf{Separate sensor} & The product short data sheet lists no current measurement \\
+Balancing & Cell controller & Displayed for each cell, not controlled \\
+Faults & Firmware & Displayed in the status \\
+Impedance & Not used & The dashboard has no view for impedance spectra \\
+\end{manualtable}
+
+\section{Try it without hardware}
+\label{sec:live-demo}
+
+A virtual device replaces components 1 to 5 of Figure~\ref{fig:livechain}. It simulates a
+pack and sends the real frames over a CAN bus inside the program.
+
+\begin{enumerate}
+  \item Open a terminal in the source folder and install the CAN support:
+\begin{lstlisting}[style=sh]
+pip install -e ".[hardware]"
+\end{lstlisting}
+  \item Start the virtual device with a pack of eight LFP cells:
+\begin{lstlisting}[style=sh]
+bms-mpc-dashboard --can demo --pack examples/lfp_8s_80ah.json
+\end{lstlisting}
+  \item Open \url{http://127.0.0.1:8050}. The first point appears after about ten seconds,
+    because one control step needs ten samples.
+\end{enumerate}
+
+The current of the device repeats every four minutes: discharge with 0.5C, rest, charge with
+0.3C, rest.
+
+\begin{figure}[H]
+\centering
+\screenshot[0.94\textwidth]{live_overview.png}
+\caption{Live mode with the virtual device after about six minutes.}
+\label{fig:liveoverview}
+\end{figure}
+
+\section{Connect real hardware}
+\label{sec:live-connect}
+
+\begin{enumerate}
+  \item Add the CAN bridge to the firmware (Section~\ref{sec:live-firmware}).
+  \item Connect the CAN adapter. On Linux, activate it and check that frames arrive:
+\begin{lstlisting}[style=sh]
+sudo ip link set can0 up type can bitrate 500000
+candump can0          # optional, from the package can-utils
+\end{lstlisting}
+  \item Describe the pack in a JSON file (Section~\ref{sec:packfile}). The number of cells
+    must equal the number that the device reports.
+  \item Start the dashboard while the pack is \textbf{close to rest}, because the initial SOC
+    is derived from the first voltages:
+\begin{lstlisting}[style=sh]
+bms-mpc-dashboard --can socketcan:can0 --pack my_pack.json
+\end{lstlisting}
+\end{enumerate}
+
+Other adapters are available through the package python-can \cite{pythoncan}, for example
+\code{-{}-can pcan:PCAN\_USBBUS1 -{}-can-bitrate 500000}. With SocketCAN, the bit rate is set
+in Linux and the option \code{-{}-can-bitrate} has no effect.
+
+\section{The page in live mode}
+\label{sec:live-page}
+
+\begin{itemize}
+  \item The menu \key{Scenario} contains the entry \key{Live hardware over CAN}. The
+    simulated scenarios remain available and use the same pack file.
+  \item \key{Speed} and \key{Injected faults} have no effect. The device sets the pace.
+  \item \key{Ambient temperature} is not measured. Set it to the real value, since the thermal
+    prediction depends on it.
+  \item The future load is unknown. The MPC assumes that the present power continues.
+  \item \key{Pause} holds the charts. The program stores up to one hour of data in the
+    meantime and processes it after \key{Start}.
+  \item \key{Restart} begins a new run with the next scan and estimates the initial SOC again.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\screenshot{live_header.png}\par\medskip
+\screenshot{live_fault.png}\par\medskip
+\screenshot{live_warning.png}\par\medskip
+\screenshot{live_stale.png}
+\caption[{Status in live mode}]{Status in live mode, from top to bottom: normal operation, fault reported by the
+BMS, missing current sensor, and no data.}
+\label{fig:livestatus}
+\end{figure}
+
+\begin{manualtable}{P{0.36\textwidth}L}{Additional status messages in live mode.}{tab:livestatus}
+\thead Status & \sffamily Meaning \\ \midrule
+Collecting the first samples & The first control step is not complete yet \\
+No data for \ldots{} s & No valid scan has arrived for more than 3~s \\
+BMS reports: \ldots & The firmware has set a fault bit (Table~\ref{tab:faultbits}) \\
+no current sensor, 0 A assumed & The firmware marks the current as invalid \\
+\ldots{} temperature sensor(s) invalid & The affected cells use the hottest valid reading \\
+Tripped: \ldots & A measurement exceeded a trip level (Section~\ref{sec:protection}). In live mode this is a message only: the dashboard cannot open the contactor \\
+\end{manualtable}
+
+\begin{warningbox}
+Without a current sensor the estimator assumes 0~A. This is correct for a cell emulator, but
+the SOC and all limits are wrong for a pack under load.
+\end{warningbox}
+
+The card \key{Controller} contains five additional rows. A growing number of rejected scans
+or interpolated samples indicates lost frames.
+
+\begin{figure}[H]
+\centering
+\screenshot[0.49\textwidth]{live_controller.png}\hfill
+\screenshot[0.49\textwidth]{live_deviation.png}
+\caption{Quality of the connection (left) and balancing reported by the device (right).}
+\label{fig:livecards}
+\end{figure}
+
+\section{From scans to samples}
+\label{sec:live-samples}
+
+One \emph{scan} is a complete set of readings. The estimator needs one sample per second, but
+a device may send at any rate. The program therefore interpolates between the scans. It uses
+the clock of the device, so that delays on the computer do not matter. The current is averaged
+over each second to preserve the charge.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=9.3mm,y=9mm]
+  \fill[AppAqua!12] (3,-0.25) rectangle (6,2.15);
+  \fill[AppOrange!14] (9,-0.25) rectangle (13.2,2.15);
+  \node[lab] at (1.5,2.5) {normal};
+  \node[lab] at (4.5,2.5) {gap up to 10 s};
+  \node[lab] at (7.5,2.5) {normal};
+  \node[lab] at (11.1,2.5) {gap over 10 s, or reset};
+  \draw[flow] (-0.2,1.5) -- (13.6,1.5); \draw[flow] (-0.2,0.3) -- (13.6,0.3);
+  \node[lab,left] at (-0.2,1.5) {scans of\\the device};
+  \node[lab,left] at (-0.2,0.3) {samples for\\the estimator};
+  \foreach \x in {0,0.5,...,3,6,6.5,...,9} \draw[AppBlue,line width=1.4pt] (\x,1.3) -- (\x,1.7);
+  \foreach \x in {0,1,2,3,6,7,8,9} \fill[AppBlue] (\x,0.3) circle[radius=1.1mm];
+  \foreach \x in {4,5} \draw[AppBlue,fill=white,line width=1pt] (\x,0.3) circle[radius=1.1mm];
+  \node[lab] at (4.5,0.95) {interpolated};
+  \node[lab] at (11.1,0.95) {run stops until \textsf{\textbf{Restart}}};
+\end{tikzpicture}
+\caption[{Treatment of interruptions}]{Treatment of interruptions (sketch, not to scale).}
+\label{fig:gaps}
+\end{figure}
+
+During an interruption the status shows how long no data have arrived. If the data return after
+more than 10~s, the state of the estimator would be wrong. The program then stops and displays
+the reason, instead of continuing with an uncertain SOC.
+
+\begin{figure}[H]
+\centering
+\screenshot{live_error.png}
+\caption{Message when the data return after an interruption of more than 10~s.}
+\label{fig:liveerror}
+\end{figure}
+
+\section{CAN protocol, version 1}
+\label{sec:live-protocol}
+
+The protocol was defined for this project. It is \textbf{not} an NXP protocol. It uses
+classical CAN with 11-bit identifiers, eight data bytes and little-endian byte order. The file
+\code{firmware/can\_bridge/bms\_can\_bridge.dbc} describes all signals for common CAN tools.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=2.5mm]
+  \tikzset{fr/.style={minimum height=11mm,minimum width=20mm}}
+  \node[green,fr] (s) {Status\\\footnotesize 0x500};
+  \node[block,fr,right=of s] (p) {Pack\\\footnotesize 0x501};
+  \node[accent,fr,right=of p] (c1) {Cells 1--4\\\footnotesize 0x510};
+  \node[lab,right=of c1] (d1) {\ldots};
+  \node[warm,fr,right=of d1] (t1) {Temp. 1--4\\\footnotesize 0x520};
+  \node[lab,right=of t1] (d2) {\ldots};
+  \node[green,fr,right=of d2] (e) {End\\\footnotesize 0x502};
+  \draw[flow] ([yshift=-5mm]s.south west) -- node[lab,below]{time} ([yshift=-5mm]e.south east);
+  \draw[<->,AppGrey] (s.north) -- ++(0,4mm) -| node[lab,pos=0.25,above]{same scan counter} (e.north);
+\end{tikzpicture}
+\caption{Frames of one scan with the default base identifier 0x500.}
+\label{fig:scan}
+\end{figure}
+
+\begin{manualtable}{P{0.2\textwidth}P{0.17\textwidth}L}{Frames. The identifier is the base identifier plus the offset.}{tab:frames}
+\thead Offset & \sffamily Frame & \sffamily Content \\ \midrule
+\code{0x00} & Status, first & Uptime in ms (\code{u32}), scan counter, number of cells, number of sensors, protocol version (\code{u8} each) \\
+\code{0x01} & Pack & Current in mA (\code{i32}, \textbf{positive on discharge}), pack voltage in mV (\code{u32}) \\
+\code{0x10} to \code{0x16} & Cells & Four voltages per frame, \code{i16}, 0.2\,mV per bit, up to 28 cells \\
+\code{0x20} to \code{0x23} & Temperatures & Four sensors per frame, \code{i16}, 0.1\,°C per bit, up to 16 sensors \\
+\code{0x02} & End, last & Balancing mask (\code{u32}), faults (\code{u16}), scan counter (\code{u8}), flags (\code{u8}, bit 0: current valid) \\
+\end{manualtable}
+
+\begin{manualtable}{P{0.06\textwidth}LP{0.06\textwidth}L}{Fault bits.}{tab:faultbits}
+\thead Bit & \sffamily Fault & \sffamily Bit & \sffamily Fault \\ \midrule
+0 & Cell over-voltage & 4 & AFE (cell controller) communication \\
+1 & Cell under-voltage & 5 & AFE internal \\
+2 & Over-temperature & 6 & Open cell wire \\
+3 & Over-current & 7 & Contactor open \\
+\end{manualtable}
+
+\begin{itemize}
+  \item The raw value $-32768$ marks an invalid voltage or temperature. A scan with an
+    invalid cell voltage is rejected.
+  \item A scan is used only if all its frames arrive between Status and End with equal
+    counters.
+  \item Send one scan every 100 to 500~ms. With 26 cells and 13 sensors, a scan consists of
+    14~frames.
+  \item If the identifiers are occupied, change the base with \code{-{}-can-base-id 0x600} and
+    in the firmware. The value must be a multiple of \code{0x40}.
+\end{itemize}
+
+\section{Firmware}
+\label{sec:live-firmware}
+
+The folder \code{firmware/can\_bridge} contains the sender in C99 without dependencies. It
+can be used on any microcontroller with CAN. The register map and the driver of the cell
+controller are supplied by NXP and are not part of this software.
+
+\begin{lstlisting}[style=c]
+static bool can_send(uint32_t id, const uint8_t data[8]);  /* your CAN driver */
+
+bms_scan_t scan = {.n_cells = 8, .n_temperatures = 4};
+scan.uptime_ms = now_ms;                 /* time of the measurement */
+/* fill the voltages, temperatures, current and faults from your drivers */
+bms_can_send_scan(&scan, counter++, can_send);
+\end{lstlisting}
+
+The transmit queue must hold a complete scan, or \code{can\_send} must wait for a free slot.
+Assign \code{BMS\_INVALID} to a cell voltage or temperature that could not be read. An
+automatic test compiles this code and compares its frames with those of the Python encoder.
+
+\section{Notes for the NXP evaluation boards}
+\label{sec:live-nxp}
+
+\begin{itemize}
+  \item \textbf{EVBMA7X2YDT1} \cite{um12465} carries the cell controller with the TPL
+    interface. A gateway between SPI and TPL, for example KIT6X02AS2T1, is needed. The
+    KIT6X02AF2T1 connects CAN with TPL, but does not send the protocol of this chapter.
+  \item \textbf{BATT26EMULATOR} \cite{um12308} supplies 1.2 to 3.3\,V per cell and no pack
+    current. It is suitable for testing the communication, the display and the under-voltage
+    message, but not over-voltage, SOC or the MPC.
+  \item \textbf{Cell numbers.} The dashboard counts from 1, NXP counts from 0. On the BMA7426,
+    cells 18 to 25 are electrically below cell 0. The firmware determines which cell is sent
+    first.
+  \item \textbf{Temperatures.} The sensors are distributed evenly over the cells by default.
+    To change this, set \code{"Temperature sensor of each cell"} in the pack file to a list
+    with one sensor index per cell, starting from 0.
+\end{itemize}
+
+\section{SOC of LFP cells}
+\label{sec:live-lfp}
+
+The open-circuit voltage of LFP is almost constant over a wide range
+(Figure~\ref{fig:ocvtemplates}). Between about 45 and 70\% SOC, an error of 2\,mV can
+correspond to about 7 percentage points of SOC.
+
+\begin{figure}[H]
+\centering
+\includegraphics{figures/ocv_templates.pdf}
+\caption[{Open-circuit voltage of both cell templates}]{Open-circuit voltage of both cell templates. Both vertical axes span 1\,V.}
+\label{fig:ocvtemplates}
+\end{figure}
+
+In live mode the filter therefore begins with an uncertainty that follows from this curve: a
+voltage error of 10\,mV is converted into an SOC error, between 2 and 30 percentage points.
+The band in the chart is wide on the plateau. Section~\ref{sec:live-validation} shows that the
+real error can nevertheless exceed it. Let the pack pass through a steep part of the curve, or
+begin with a fully charged pack, before relying on the SOC.

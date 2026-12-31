@@ -6,20 +6,25 @@
 \addlinespace \bottomrule \endfoot
 2RC model & Equivalent circuit with one resistor and two resistor--capacitor pairs \\ \addlinespace
 Advisory mode & The MPC proposes a current but does not control the pack \\ \addlinespace
+AFE & Analog front end, the circuit that measures the cells; here the cell controller \\ \addlinespace
 Balancing & Discharging the fuller cells through resistors to equalise the pack \\ \addlinespace
 BESS & Battery energy storage system \\ \addlinespace
 BMS & Battery management system \\ \addlinespace
+CAN & Controller area network, a bus for the exchange of short messages (frames) \\ \addlinespace
 C-rate & Current relative to capacity. 1C empties a full cell in one hour \\ \addlinespace
 Contactor & Switch that disconnects the pack \\ \addlinespace
 DFN & Doyle--Fuller--Newman model, a detailed electrochemical cell model \\ \addlinespace
 EKF & Extended Kalman filter, an estimator for quantities that cannot be measured directly \\ \addlinespace
 Horizon & Time span that the MPC plans in advance \\ \addlinespace
+LFP & Lithium iron phosphate, a cathode material with a flat voltage curve \\ \addlinespace
 MPC & Model predictive control \\ \addlinespace
 OCV & Open-circuit voltage, the voltage of a cell at rest \\ \addlinespace
 p99 & 99th percentile: 99\% of all values are smaller \\ \addlinespace
 RMSE & Root-mean-square error \\ \addlinespace
+Scan & Complete set of readings that a device sends at one time \\ \addlinespace
 Slack & Amount by which the MPC plan exceeds a soft limit \\ \addlinespace
 SOC & State of charge, from 0\% (empty) to 100\% (full) \\ \addlinespace
+TPL & Transformer physical layer, the isolated two-wire interface of NXP cell controllers \\ \addlinespace
 14s20p & 14 cell groups in series, each with 20 cells in parallel \\
 \end{longtable}
 
@@ -36,6 +41,9 @@ latexmk -pdf bms-mpc-dashboard-manual.tex
 In TeXstudio, open \code{bms-mpc-dashboard-manual.tex} and select \key{Build \& View}. Run
 \key{Tools $\rightarrow$ Index} once and build again to update the index.
 
+The scripts in the folder \code{tools} recreate the charts, the screenshots and the API
+chapter. Run them after a change of the program and before building the PDF.
+
 \begin{manualtable}{P{0.34\textwidth}L}{Files of the manual.}{tab:files}
 \thead File or folder & \sffamily Content \\ \midrule
 \code{bms-mpc-dashboard-manual.tex} & Main file with title, release, author and date \\
@@ -47,7 +55,7 @@ In TeXstudio, open \code{bms-mpc-dashboard-manual.tex} and select \key{Build \& 
 \code{tools} & Scripts that create charts, screenshots and the API chapter \\
 \end{manualtable}
 
-\begin{thebibliography}{9}
+\begin{thebibliography}{99}
 \addcontentsline{toc}{chapter}{Bibliography}
 \bibitem{pybamm} V.~Sulzer, S.~G. Marquis, R.~Timms, M.~Robinson, and S.~J. Chapman,
   ``Python Battery Mathematical Modelling (PyBaMM),'' \emph{Journal of Open Research
@@ -71,4 +79,16 @@ In TeXstudio, open \code{bms-mpc-dashboard-manual.tex} and select \key{Build \& 
   filter line-search algorithm for large-scale nonlinear programming,'' \emph{Mathematical
   Programming}, vol.~106, no.~1, pp.~25--57, 2006.
   \url{https://doi.org/10.1007/s10107-004-0559-y}
+\bibitem{prada2013} E.~Prada, D.~Di~Domenico, Y.~Creff, J.~Bernard, V.~Sauvant-Moynot, and
+  F.~Huet, ``A simplified electrochemical and thermal aging model of LiFePO$_4$-graphite
+  Li-ion batteries: power and capacity fade simulations,'' \emph{Journal of The
+  Electrochemical Society}, vol.~160, no.~4, pp.~A616--A628, 2013.
+  \url{https://doi.org/10.1149/2.053304jes}
+\bibitem{pythoncan} python-can, documentation. \url{https://python-can.readthedocs.io}
+\bibitem{bma7426} NXP Semiconductors, BMA7424xB; BMA7426xB, product short data sheet,
+  Rev.~1.0, 31 August 2026.
+\bibitem{um12465} NXP Semiconductors, UM12465, EVBMA7x2yDT1 user manual, Rev.~1.0, 11 June
+  2026.
+\bibitem{um12308} NXP Semiconductors, UM12308, 26-cell slider battery pack emulator, Rev.~2.0,
+  9 February 2026.
 \end{thebibliography}

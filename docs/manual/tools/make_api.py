@@ -13,7 +13,7 @@ import inspect
 import re
 from pathlib import Path
 
-OUTPUT = Path(__file__).parents[1] / "chapters" / "05_api_generated.tex"
+OUTPUT = Path(__file__).parents[1] / "chapters" / "06_api_generated.tex"
 MODULES = {
     "parameters": "Parameters",
     "model": "Cell model",
@@ -22,6 +22,9 @@ MODULES = {
     "limits": "Current limits",
     "controller": "Model predictive controller",
     "sources": "Data sources",
+    "live": "Live data over CAN",
+    "can_protocol": "CAN protocol",
+    "virtual_device": "Virtual device",
     "scenarios": "Scenarios",
     "engine": "Control loop",
     "session": "Dashboard session",

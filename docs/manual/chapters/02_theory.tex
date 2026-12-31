@@ -45,7 +45,9 @@ operation.
 \end{figure}
 
 The default pack stores about 103\,A\,h, or 5.4\,kWh at open-circuit voltage. A 1C rate
-corresponds to 103\,A or 5.4\,kW.
+corresponds to 103\,A or 5.4\,kW. Another pack is described in a file
+(Section~\ref{sec:packfile}). The values of the generic LFP template are listed in
+Table~\ref{tab:lfp}.
 
 \section{Control loop}
 \label{sec:loop}
@@ -172,7 +174,18 @@ output $y=[V,\,T]^\top=h(x,I)$ and the Jacobians $F$ and $H$, one update is
 \end{align}
 CasADi \cite{casadi} derives $F$ and $H$ automatically from the model. The matrix $R_v$ uses
 standard deviations of 5\,mV and 0.2\,K, which are larger than the sensor noise to allow for
-model errors.
+model errors. For LFP the voltage deviation is 50\,mV, because a lasting error of a few
+millivolts would otherwise shift the SOC by many percentage points on the flat part of the
+curve. This value was tuned in simulation.
+
+The initial SOC and its uncertainty depend on the data source:
+
+\begin{manualtable}{P{0.16\textwidth}P{0.38\textwidth}L}{Start of the estimator.}{tab:start}
+\thead Source & \sffamily Initial SOC & \sffamily Initial standard deviation \\ \midrule
+Simulation & True value minus 8 percentage points & Fixed, 10 percentage points \\
+Replay & From the first voltages & Fixed, 10 percentage points \\
+Live & From the first voltages & From the slope of the open-circuit voltage curve, 2 to 30 percentage points (Section~\ref{sec:live-lfp}) \\
+\end{manualtable}
 
 \begin{figure}[H]
 \centering
@@ -263,15 +276,18 @@ Solver & IPOPT \cite{ipopt} through CasADi, exact Hessian, warm start \\
 \end{manualtable}
 
 \begin{note}
-The MPC knows the requested power in advance (preview). In practice, the request must come
-from a schedule or a forecast.
+In a simulation the MPC knows the requested power in advance (preview). In practice, the
+request must come from a schedule or a forecast. In live mode no forecast exists, and the MPC
+assumes that the present power continues.
 \end{note}
 
 \section{Protection}
 \label{sec:protection}
 
 Independently of the MPC, each measurement is compared with trip levels. If one level is
-exceeded, the contactor opens and the current remains zero until \key{Restart} is selected.
+exceeded, the contactor of the simulated pack opens and the current remains zero until
+\key{Restart} is selected. In a replay and in live mode the dashboard only displays the
+message; a real pack must be protected by its own hardware.
 
 \begin{figure}[H]
 \centering
@@ -284,15 +300,15 @@ exceeded, the contactor opens and the current remains zero until \key{Restart} i
   \foreach \x/\t in {-0.5/2.40,0.55/2.51,5.45/4.19,6.5/4.25}
     \draw (\x,-0.12) -- (\x,0.82) node[above,font=\sffamily\footnotesize]{\t\,V};
 \end{tikzpicture}
-\caption{Cell voltage ranges (not to scale).}
+\caption{Cell voltage ranges of the default cell (not to scale).}
 \label{fig:protection}
 \end{figure}
 
-\begin{manualtable}{P{0.36\textwidth}L}{Trip levels.}{tab:trip}
-\thead Quantity & \sffamily Trip level \\ \midrule
-Cell over-voltage & above 4.25\,V \\
-Cell under-voltage & below 2.40\,V \\
-Cell over-temperature & above 55\,°C \\
+\begin{manualtable}{P{0.36\textwidth}LL}{Trip levels.}{tab:trip}
+\thead Quantity & \sffamily LG M50 (default) & \sffamily Generic LFP \\ \midrule
+Cell over-voltage & above 4.25\,V & above 3.75\,V \\
+Cell under-voltage & below 2.40\,V & below 2.30\,V \\
+Cell over-temperature & above 55\,°C & above 55\,°C \\
 \end{manualtable}
 
 There is no separate over-current trip. The current is limited by the MPC and, in the
